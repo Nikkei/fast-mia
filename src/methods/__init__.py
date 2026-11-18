@@ -15,6 +15,7 @@
 from .aeca import AECAMethod
 from .base import BaseMethod
 from .blind import BlindMethod
+from .camia import CAMIAMethod
 from .conrecall import CONReCaLLMethod
 from .dcpdd import DCPDDMethod
 from .factory import MethodFactory
@@ -44,4 +45,5 @@ __all__ = [
     "NeighbourMethod",
     "AECAMethod",
     "BlindMethod",
+    "CAMIAMethod",
 ]
