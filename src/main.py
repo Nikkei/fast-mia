@@ -103,7 +103,7 @@ def main() -> None:
         if has_explicit_null_label:
             data_loader.label_column = None
     else:
-        # Initialize normal data loader
+        # Initialize general data loader (local files or generic Hugging Face datasets)
         label_column = (
             data_config["label_column"] if "label_column" in data_config else "label"
         )
@@ -113,6 +113,9 @@ def main() -> None:
             text_column=data_config.get("text_column", "text"),
             label_column=label_column,
             group_column=data_config.get("group_column"),
+            dataset_config_name=data_config.get("dataset_config_name"),
+            split=data_config.get("split", "train"),
+            token=os.environ.get("HUGGINGFACE_TOKEN"),
         )
 
     # Initialize methods and validate audit-mode compatibility before loading the model
