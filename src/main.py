@@ -152,6 +152,8 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=False)
 
     result_writer = ResultWriter(run_dir, config, start_time)
+    include_text_in_scores = bool(config.data.get("include_text_in_scores", False))
+    texts_for_scores = eval_result.texts if include_text_in_scores else None
 
     if args.detailed_report:
         # Detailed report mode: metadata, scores, and visualizations
@@ -167,7 +169,7 @@ def main() -> None:
             dataset_inference_df=eval_result.dataset_inference_df,
             group_inference_df=eval_result.group_inference_df,
             chunk_scaling_df=eval_result.chunk_scaling_df,
-            texts=eval_result.texts,
+            texts=texts_for_scores,
         )
 
         # Generate visualizations
@@ -188,7 +190,7 @@ def main() -> None:
             data_stats=eval_result.data_stats,
             dataset_inference_df=eval_result.dataset_inference_df,
             group_inference_df=eval_result.group_inference_df,
-            texts=eval_result.texts,
+            texts=texts_for_scores,
         )
 
     logging.info(f"\nAll outputs saved to: {run_dir}")
