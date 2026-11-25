@@ -121,6 +121,20 @@ class ResultWriter:
             if "label_column" in self.config.data
             else "label"
         )
+        data_format = self.config.data.get("format", "csv")
+        data_metadata: dict[str, Any] = {
+            "data_path": self.config.data.get("data_path"),
+            "format": data_format,
+            "text_length": self.config.data.get("text_length"),
+            "text_column": self.config.data.get("text_column", "text"),
+            "label_column": label_column,
+            **data_stats,
+        }
+        if data_format == "huggingface":
+            data_metadata["dataset_config_name"] = self.config.data.get(
+                "dataset_config_name"
+            )
+            data_metadata["split"] = self.config.data.get("split", "train")
         metadata: dict[str, Any] = {
             "experiment": {
                 "start_time": self.start_time.isoformat(),
@@ -139,16 +153,7 @@ class ResultWriter:
                 "trust_remote_code": self.config.model.get("trust_remote_code", False),
                 "enable_lora": self.config.model.get("enable_lora", False),
             },
-            "data": {
-                "data_path": self.config.data.get("data_path"),
-                "format": self.config.data.get("format", "csv"),
-                "dataset_config_name": self.config.data.get("dataset_config_name"),
-                "split": self.config.data.get("split", "train"),
-                "text_length": self.config.data.get("text_length"),
-                "text_column": self.config.data.get("text_column", "text"),
-                "label_column": label_column,
-                **data_stats,
-            },
+            "data": data_metadata,
             "sampling_parameters": self.config.sampling_parameters,
             "methods": self.config.methods,
             "cache": cache_stats,
