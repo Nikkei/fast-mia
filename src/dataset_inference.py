@@ -14,6 +14,7 @@
 
 """Dataset Inference statistical testing and chunk-scaling utilities."""
 
+import logging
 import warnings
 from typing import Any
 
@@ -201,7 +202,7 @@ def compute_two_sample_tests(
 def compute_group_tests(
     scores: list[float] | np.ndarray,
     labels: list[int],
-    groups: list[str],
+    groups: list[str | None],
     method_name: str,
     alternative: str = "greater",
     n_permutations: int = 1000,
@@ -220,7 +221,19 @@ def compute_group_tests(
     """
     scores_arr = np.asarray(scores, dtype=float)
     labels_arr = np.asarray(labels, dtype=int)
-    groups_arr = np.asarray([str(g) for g in groups])
+    valid_mask = np.asarray([g is not None and not pd.isna(g) for g in groups])
+    dropped = int(len(groups) - np.sum(valid_mask))
+    if dropped > 0:
+        logging.warning(
+            "Dropping %d sample(s) with missing group ID from group-level "
+            "dataset inference.",
+            dropped,
+        )
+    scores_arr = scores_arr[valid_mask]
+    labels_arr = labels_arr[valid_mask]
+    groups_arr = np.asarray(
+        [str(g) for g, keep in zip(groups, valid_mask, strict=True) if keep]
+    )
 
     global_nonmembers = scores_arr[labels_arr == 0]
     distinct_groups = list(dict.fromkeys(groups_arr.tolist()))
@@ -340,7 +353,7 @@ def compute_chunk_scaling(
 def evaluate_dataset_inference(
     detailed_results: list[dict[str, Any]],
     labels: list[int] | None,
-    groups: list[str] | None = None,
+    groups: list[str | None] | None = None,
     di_config: dict[str, Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Run Dataset Inference statistical evaluation across all methods.

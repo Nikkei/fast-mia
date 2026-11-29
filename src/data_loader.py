@@ -54,7 +54,7 @@ class DataLoader:
             )
             self.data = self._load_data(data_path, data_format)
 
-    def get_groups(self) -> list[str] | None:
+    def get_groups(self) -> list[str | None] | None:
         """Return group identifiers for each sample when ``group_column`` is configured."""
         if not self.group_column:
             return None
@@ -65,7 +65,10 @@ class DataLoader:
                 f"Group column '{self.group_column}' not found in data. "
                 "Check data.group_column in your config."
             )
-        return [str(val) for val in self.data[self.group_column].tolist()]
+        return [
+            None if pd.isna(val) else str(val)
+            for val in self.data[self.group_column].tolist()
+        ]
 
     def _load_data(
         self, data_path: str | Path | None, data_format: str

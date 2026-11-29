@@ -87,7 +87,7 @@ class Evaluator:
         # Get data
         texts, labels = self.data_loader.get_data(text_length)
 
-        groups: list[str] | None = None
+        groups: list[str | None] | None = None
         has_group_col = isinstance(
             getattr(self.data_loader, "group_column", None), str
         ) or isinstance(config.data.get("group_column"), str)
@@ -103,7 +103,7 @@ class Evaluator:
             "num_nonmembers": len(labels) - sum(labels),
         }
         if groups is not None:
-            data_stats["num_groups"] = len(set(groups))
+            data_stats["num_groups"] = len({g for g in groups if g is not None})
 
         # Get sampling parameters
         sampling_params = self.model_loader.get_sampling_params(

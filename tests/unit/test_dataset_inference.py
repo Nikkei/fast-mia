@@ -257,3 +257,35 @@ dataset_inference:
             Config(cfg_path)
         assert "Unknown key" not in caplog.text
 
+    def test_missing_group_ids_dropped_with_warning(self, tmp_path: Path, caplog):
+        csv_path = tmp_path / "missing_groups.csv"
+        pd.DataFrame(
+            {
+                "text": ["a1", "a2", "b1", "b2", "m1", "m2"],
+                "label": [1, 1, 0, 0, 1, 0],
+                "doc_id": ["g_a", "g_a", "g_b", "g_b", None, float("nan")],
+            }
+        ).to_csv(csv_path, index=False)
+
+        loader = DataLoader(
+            data_path=csv_path,
+            data_format="csv",
+            text_column="text",
+            label_column="label",
+            group_column="doc_id",
+        )
+        groups = loader.get_groups()
+        assert groups == ["g_a", "g_a", "g_b", "g_b", None, None]
+
+        with caplog.at_level("WARNING"):
+            rows = compute_group_tests(
+                scores=[0.9, 0.85, 0.1, 0.15, 0.99, 0.01],
+                labels=[1, 1, 0, 0, 1, 0],
+                groups=groups,
+                method_name="loss",
+                n_permutations=50,
+            )
+        assert [r["group"] for r in rows] == ["g_a"]
+        assert "missing group ID" in caplog.text
+
+
