@@ -225,3 +225,35 @@ dataset_inference:
         assert di_df.empty
         assert grp_df.empty
         assert scl_df.empty
+
+    def test_none_labels_skips_dataset_inference(self):
+        di_df, grp_df, scl_df = evaluate_dataset_inference(
+            [{"method_name": "loss", "scores": [0.9, 0.1]}],
+            labels=None,
+            di_config={"enabled": True},
+        )
+        assert di_df.empty
+        assert grp_df.empty
+        assert scl_df.empty
+
+    def test_config_does_not_warn_on_dataset_inference_or_group_column(
+        self, tmp_path: Path, caplog
+    ):
+        cfg_path = tmp_path / "config.yaml"
+        cfg_path.write_text(
+            """
+model:
+  model_id: "gpt2"
+data:
+  data_path: "dummy.csv"
+  group_column: "doc_id"
+methods:
+  - type: "loss"
+dataset_inference:
+  enabled: true
+"""
+        )
+        with caplog.at_level("WARNING"):
+            Config(cfg_path)
+        assert "Unknown key" not in caplog.text
+

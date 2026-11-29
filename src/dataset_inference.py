@@ -339,7 +339,7 @@ def compute_chunk_scaling(
 
 def evaluate_dataset_inference(
     detailed_results: list[dict[str, Any]],
-    labels: list[int],
+    labels: list[int] | None,
     groups: list[str] | None = None,
     di_config: dict[str, Any] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -347,7 +347,7 @@ def evaluate_dataset_inference(
 
     Args:
         detailed_results: List of per-method dicts with ``method_name`` and ``scores``
-        labels: Ground-truth binary membership labels (1: member, 0: non-member)
+        labels: Ground-truth binary membership labels (1: member, 0: non-member), or None
         groups: Optional per-sample group identifiers
         di_config: Optional ``dataset_inference`` configuration block
 
@@ -358,7 +358,7 @@ def evaluate_dataset_inference(
     if not cfg.get("enabled", True):
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
-    if len(set(labels)) < 2:
+    if not labels or len(set(labels)) < 2:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     alternative = str(cfg.get("alternative", "greater"))

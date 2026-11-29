@@ -34,6 +34,7 @@ KNOWN_TOP_LEVEL_KEYS: frozenset[str] = frozenset(
         "sampling_parameters",
         "methods",
         "output_dir",
+        "dataset_inference",
     }
 )
 
@@ -43,6 +44,7 @@ KNOWN_DATA_KEYS: frozenset[str] = frozenset(
         "format",
         "text_column",
         "label_column",
+        "group_column",
         "text_length",
         "space_delimited_language",
     }
