@@ -288,4 +288,36 @@ dataset_inference:
         assert [r["group"] for r in rows] == ["g_a"]
         assert "missing group ID" in caplog.text
 
+    def test_holm_bonferroni_correction_applied_to_group_welch_p_values(self):
+        rows = compute_group_tests(
+            scores=[0.95, 0.90, 0.92, 0.55, 0.50, 0.45, 0.10, 0.12, 0.11, 0.09],
+            labels=[1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+            groups=[
+                "strong",
+                "strong",
+                "strong",
+                "weak",
+                "weak",
+                "weak",
+                "ref",
+                "ref",
+                "ref",
+                "ref",
+            ],
+            method_name="loss",
+            n_permutations=50,
+        )
+        assert len(rows) == 2
+        by_group = {r["group"]: r for r in rows}
+        p_strong = by_group["strong"]["welch_p_value"]
+        p_weak = by_group["weak"]["welch_p_value"]
+        assert p_strong <= p_weak
+        assert by_group["strong"]["holm_welch_p_value"] == pytest.approx(
+            min(1.0, p_strong * 2)
+        )
+        assert by_group["weak"]["holm_welch_p_value"] == pytest.approx(
+            max(by_group["strong"]["holm_welch_p_value"], min(1.0, p_weak * 1))
+        )
+
+
 

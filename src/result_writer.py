@@ -413,6 +413,7 @@ class ResultWriter:
                     "comparison_mode",
                     "cohens_d",
                     "welch_p_value",
+                    "holm_welch_p_value",
                     "permutation_p_value",
                 )
                 if c in group_inference_df.columns

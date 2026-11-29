@@ -275,7 +275,30 @@ def compute_group_tests(
             }
         )
 
+    _apply_holm_bonferroni(rows, p_key="welch_p_value", out_key="holm_welch_p_value")
     return rows
+
+
+def _apply_holm_bonferroni(
+    rows: list[dict[str, Any]],
+    p_key: str = "welch_p_value",
+    out_key: str = "holm_welch_p_value",
+) -> None:
+    """Populate step-down Holm-Bonferroni adjusted p-values in place."""
+    valid_indices = [i for i, row in enumerate(rows) if not np.isnan(float(row[p_key]))]
+    for row in rows:
+        row[out_key] = float("nan")
+    if not valid_indices:
+        return
+
+    valid_indices.sort(key=lambda i: float(rows[i][p_key]))
+    m = len(valid_indices)
+    running_max = 0.0
+    for rank, row_idx in enumerate(valid_indices):
+        raw_p = float(rows[row_idx][p_key])
+        adjusted = min(1.0, raw_p * (m - rank))
+        running_max = max(running_max, adjusted)
+        rows[row_idx][out_key] = running_max
 
 
 def compute_chunk_scaling(
