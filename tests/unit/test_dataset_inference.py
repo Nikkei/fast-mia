@@ -319,5 +319,27 @@ dataset_inference:
             max(by_group["strong"]["holm_welch_p_value"], min(1.0, p_weak * 1))
         )
 
+    def test_default_dataset_inference_is_disabled_opt_in(self):
+        di_df, grp_df, scl_df = evaluate_dataset_inference(
+            [{"method_name": "loss", "scores": [0.9, 0.1]}],
+            labels=[1, 0],
+            di_config=None,
+        )
+        assert di_df.empty
+        assert grp_df.empty
+        assert scl_df.empty
+
+    def test_skip_chunk_scaling_when_flag_is_false(self):
+        di_df, grp_df, scl_df = evaluate_dataset_inference(
+            [{"method_name": "loss", "scores": [0.9, 0.85, 0.1, 0.15]}],
+            labels=[1, 1, 0, 0],
+            di_config={"enabled": True, "n_permutations": 50},
+            include_chunk_scaling=False,
+        )
+        assert not di_df.empty
+        assert grp_df.empty
+        assert scl_df.empty
+
+
 
 

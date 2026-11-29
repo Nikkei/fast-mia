@@ -378,6 +378,7 @@ def evaluate_dataset_inference(
     labels: list[int] | None,
     groups: list[str | None] | None = None,
     di_config: dict[str, Any] | None = None,
+    include_chunk_scaling: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Run Dataset Inference statistical evaluation across all methods.
 
@@ -386,12 +387,13 @@ def evaluate_dataset_inference(
         labels: Ground-truth binary membership labels (1: member, 0: non-member), or None
         groups: Optional per-sample group identifiers
         di_config: Optional ``dataset_inference`` configuration block
+        include_chunk_scaling: Whether to compute chunk-scaling bootstrap rows
 
     Returns:
         Tuple of ``(dataset_inference_df, group_inference_df, chunk_scaling_df)``
     """
     cfg = di_config or {}
-    if not cfg.get("enabled", True):
+    if not cfg.get("enabled", False):
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     if not labels or len(set(labels)) < 2:
@@ -424,18 +426,19 @@ def evaluate_dataset_inference(
         )
         overall_rows.append({"method": method_name, **two_sample})
 
-        scaling_rows.extend(
-            compute_chunk_scaling(
-                mem_scores,
-                non_scores,
-                method_name=method_name,
-                chunk_sizes=chunk_sizes,
-                n_bootstrap=n_bootstrap,
-                alternative=alternative,
-                alpha=alpha,
-                seed=seed + idx,
+        if include_chunk_scaling:
+            scaling_rows.extend(
+                compute_chunk_scaling(
+                    mem_scores,
+                    non_scores,
+                    method_name=method_name,
+                    chunk_sizes=chunk_sizes,
+                    n_bootstrap=n_bootstrap,
+                    alternative=alternative,
+                    alpha=alpha,
+                    seed=seed + idx,
+                )
             )
-        )
 
         if groups is not None and len(groups) == len(labels):
             group_rows.extend(

@@ -115,7 +115,10 @@ def main() -> None:
         data_loader, model_loader, methods, max_cache_size=args.max_cache_size
     )
 
-    eval_result = evaluator.evaluate(config=config)
+    eval_result = evaluator.evaluate(
+        config=config,
+        include_chunk_scaling=args.detailed_report,
+    )
     end_time = datetime.now()
 
     # Show results

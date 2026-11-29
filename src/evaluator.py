@@ -70,6 +70,7 @@ class Evaluator:
     def evaluate(
         self,
         config: Config,
+        include_chunk_scaling: bool = True,
     ) -> EvaluationResult:
         """Evaluate membership inference attacks on data with specified number of words
 
@@ -186,6 +187,7 @@ class Evaluator:
                 labels=labels,
                 groups=groups,
                 di_config=di_cfg,
+                include_chunk_scaling=include_chunk_scaling,
             )
         )
 
