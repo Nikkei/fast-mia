@@ -144,12 +144,8 @@ class BlindMethod(BaseMethod):
             y_train = y[train_idx]
 
             vectorizer = self._build_vectorizer()
-            try:
-                x_train = vectorizer.fit_transform(train_texts)
-                x_test = vectorizer.transform(test_texts)
-            except ValueError:
-                oof_scores[test_idx] = 0.5
-                continue
+            x_train = vectorizer.fit_transform(train_texts)
+            x_test = vectorizer.transform(test_texts)
 
             clf = LogisticRegression(
                 C=self.c,

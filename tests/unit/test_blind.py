@@ -67,6 +67,11 @@ class TestBlindScoring:
         with pytest.raises(ValueError, match="at least 2 samples"):
             method.run(texts=["a", "b"], labels=[1, 0])
 
+    def test_empty_vocabulary_raises_value_error(self):
+        method = BlindMethod({"features": "tfidf", "n_splits": 2})
+        with pytest.raises(ValueError, match="empty vocabulary"):
+            method.run(texts=["", "", "", ""], labels=[1, 1, 0, 0])
+
     def test_benchmark_config_loads_cleanly(self):
         from pathlib import Path
 
