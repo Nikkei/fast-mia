@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import zlib
 from typing import Any
 
 import numpy as np
@@ -26,17 +25,17 @@ from vllm.outputs import RequestOutput
 
 from .base import BaseMethod
 
-_SUPPORTED_FEATURES = ("tfidf", "length", "zlib", "digit_ratio")
+_SUPPORTED_FEATURES = ("tfidf",)
 
 
 class BlindMethod(BaseMethod):
     """Model-free blind baseline for detecting dataset distribution shift.
 
-    Computes membership scores purely from input text statistics or cross-
-    validated bag-of-ngrams classification without querying the target LLM
-    (Das, Zhang & Tramèr, IEEE S&P 2025; arXiv:2406.16201). High blind AUROC
-    warns that member and non-member splits are separable by surface/temporal
-    artifacts rather than genuine model memorization.
+    Computes membership scores via cross-validated bag-of-ngrams classification
+    without querying the target LLM (Das, Zhang & Tramèr, IEEE S&P 2025;
+    arXiv:2406.16201). High blind AUROC warns that member and non-member splits
+    are separable by surface/temporal artifacts rather than genuine model
+    memorization.
     """
 
     requires_labels: bool = True
@@ -47,10 +46,8 @@ class BlindMethod(BaseMethod):
 
         Args:
             method_config: Method configuration
-                - features: Feature mode ('tfidf', 'length', 'zlib',
-                  'digit_ratio'; default 'tfidf')
-                - n_splits: Number of stratified CV folds when features='tfidf'
-                  (default 5)
+                - features: Feature mode ('tfidf'; default 'tfidf')
+                - n_splits: Number of stratified CV folds (default 5)
                 - max_features: Max TF-IDF features per analyzer (default 5000)
                 - c: Inverse L2 regularization strength for LogisticRegression
                   (default 1.0)
@@ -87,44 +84,13 @@ class BlindMethod(BaseMethod):
         self.max_features = max_features
         self.c = reg_c
         self.seed = seed
-        self.requires_labels = features == "tfidf"
-
-    @staticmethod
-    def _surface_score(text: str, features: str) -> float:
-        """Compute unsupervised surface heuristic score for a single text."""
-        if features == "length":
-            return float(len(text))
-        if features == "zlib":
-            return float(len(zlib.compress(text.encode("utf-8"))))
-        if features == "digit_ratio":
-            if not text:
-                return 0.0
-            digits = sum(ch.isdigit() for ch in text)
-            return float(digits) / float(len(text))
-        raise ValueError(f"Unsupported surface feature '{features}'.")
 
     def process_output(self, output: RequestOutput) -> float:
-        """Calculate single-text surface score from ``output.prompt``.
-
-        Note: ``features='tfidf'`` requires cross-validation across the dataset
-        via ``run()`` and is not supported in single-output mode.
-
-        Args:
-            output: Model output carrying ``prompt``
-
-        Returns:
-            Surface feature score
-
-        Raises:
-            NotImplementedError: When ``features == 'tfidf'``
-        """
-        if self.features == "tfidf":
-            raise NotImplementedError(
-                "process_output is not supported in BlindMethod when "
-                "features='tfidf'. Use run() instead."
-            )
-        prompt = getattr(output, "prompt", "") or ""
-        return self._surface_score(str(prompt), self.features)
+        """Not supported because BlindMethod requires dataset-level CV via ``run()``."""
+        del output
+        raise NotImplementedError(
+            "process_output is not supported in BlindMethod. Use run() instead."
+        )
 
     def _build_vectorizer(self) -> FeatureUnion:
         """Build combined word + character n-gram TF-IDF extractor."""
@@ -222,9 +188,6 @@ class BlindMethod(BaseMethod):
 
         if data_config and not data_config.get("space_delimited_language", True):
             texts = [text.replace(" ", "") for text in texts]
-
-        if self.features != "tfidf":
-            return [self._surface_score(text, self.features) for text in texts]
 
         if labels is None:
             raise ValueError("BlindMethod with features='tfidf' requires 'labels'.")

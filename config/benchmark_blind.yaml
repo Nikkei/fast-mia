@@ -39,11 +39,5 @@ methods:
       features: "tfidf"
       n_splits: 5
       seed: 42
-  - type: "blind"
-    params:
-      features: "zlib"
-  - type: "blind"
-    params:
-      features: "digit_ratio"
 
 output_dir: "./results"

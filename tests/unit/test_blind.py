@@ -14,15 +14,11 @@ class TestBlindInit:
         assert method.requires_labels is True
         assert method.requires_sampling_params is False
 
-    def test_surface_feature_mode_does_not_require_labels(self):
-        method = BlindMethod({"features": "digit_ratio"})
-        assert method.method_name == "blind_digit_ratio"
-        assert method.requires_labels is False
-
     @pytest.mark.parametrize(
         "bad_params",
         [
             {"features": "unknown"},
+            {"features": "length"},
             {"n_splits": 1},
             {"max_features": 0},
             {"c": 0.0},
@@ -56,27 +52,12 @@ class TestBlindScoring:
         auroc = get_metrics(scores, labels)[0]
         assert auroc > 0.9
 
-    def test_surface_features_and_non_space_delimited_normalization(self):
-        method = BlindMethod({"features": "length"})
-        scores = method.run(
-            texts=["a b c", "d e"],
-            data_config={"space_delimited_language": False},
-        )
-        assert scores == [3.0, 2.0]
-
-        digit_method = BlindMethod({"features": "digit_ratio"})
-        assert digit_method.run(texts=["2025", "abcd", ""]) == pytest.approx(
-            [1.0, 0.0, 0.0]
-        )
-
-    def test_process_output_raises_for_tfidf_and_works_for_surface_mode(self):
+    def test_process_output_raises_not_implemented(self):
         out = mock.MagicMock()
         out.prompt = "hello 12"
 
         with pytest.raises(NotImplementedError):
             BlindMethod({"features": "tfidf"}).process_output(out)
-
-        assert BlindMethod({"features": "length"}).process_output(out) == 8.0
 
     def test_tfidf_missing_or_insufficient_labels_raises(self):
         method = BlindMethod({"features": "tfidf"})
