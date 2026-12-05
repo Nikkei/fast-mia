@@ -249,3 +249,40 @@ label,loss,zlib,mink_0.2,recall
 ```
 
 This allows for post-hoc analysis, custom visualizations, or statistical testing.
+
+## Dataset Inference & Statistical Hypothesis Testing
+
+Single-sample MIA often exhibits high variance at low FPR, whereas aggregating MIA scores across multiple chunks from a document, book, or dataset provides strong statistical evidence. Set `dataset_inference.enabled: true` (opt-in; `false` by default) to compute per-method two-sample statistical tests comparing member vs. non-member score distributions:
+
+- **Welch's t-test** (`welch_p_value`): Unequal-variance two-sample t-test.
+- **Mann-Whitney U test** (`mannwhitney_p_value`): Non-parametric rank test.
+- **Permutation Test** (`permutation_p_value`): Monte Carlo permutation test on the difference in means.
+- **Cohen's d** (`cohens_d`): Pooled-variance standardized effect size.
+
+> **Interpretation Note (IID Assumption)**: Inspired by [Maini et al. (NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/e01519b47118e2f51aa643151350c905-Abstract-Conference.html), this feature provides a **per-method** two-sample variant (whereas Maini et al. aggregate multiple MIA features with a learned linear model before testing). Like the original paper, these tests assume the member (suspect) and non-member (reference) sets are drawn IID from the same underlying distribution; on benchmarks with a distribution shift between splits (e.g., temporal splits in WikiMIA), two-sample tests can reject the null hypothesis even when membership signal is weak.
+
+### Group-Level Testing (`data.group_column`)
+
+Specify `group_column` in `data` (e.g., `book_id`, `repo_name`, `domain`) to evaluate group-level hypothesis tests (`group_inference.csv`) with Holm-Bonferroni family-wise error correction (`holm_welch_p_value`). Both within-group paired comparisons and suspect-group vs. global non-member reference-pool comparisons are supported automatically; rows with missing group IDs are dropped with a warning.
+
+### `dataset_inference` Block (Optional)
+
+```yaml
+data:
+  data_path: "./data/book_chunks.csv"
+  format: "csv"
+  text_column: "text"
+  label_column: "label"
+  group_column: "book_id" # Optional group identifier
+
+dataset_inference:
+  enabled: true                   # Default: false (opt-in)
+  alternative: "greater"          # "greater", "less", or "two-sided"
+  n_permutations: 1000
+  chunk_sizes: [2, 5, 10, 20, 50, 100]
+  n_bootstrap: 50
+  alpha: 0.05
+  seed: 42
+```
+
+In `--detailed-report` mode, Fast-MIA also computes and writes `chunk_scaling.csv` and `figures/chunk_scaling.png`, showing how $-\log_{10}(p)$ and empirical detection power scale with the number of chunks $m$ (with a reference threshold line at the configured `alpha`).
