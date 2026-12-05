@@ -217,6 +217,9 @@ class TestEvaluator:
             "min_score",
             "median_score",
             "max_score",
+            "elapsed_seconds",
+            "cache_hits",
+            "cache_misses",
         }
         assert abs(result.results_df.loc[0, "mean_score"] - (-1.0)) < 1e-6
 
