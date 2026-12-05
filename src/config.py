@@ -45,6 +45,8 @@ KNOWN_DATA_KEYS: frozenset[str] = frozenset(
         "text_column",
         "label_column",
         "group_column",
+        "dataset_config_name",
+        "split",
         "text_length",
         "space_delimited_language",
     }

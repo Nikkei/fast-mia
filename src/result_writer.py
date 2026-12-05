@@ -100,7 +100,6 @@ class ResultWriter:
         duration = end_time - self.start_time
         git_info = _get_git_info()
 
-<<<<<<< HEAD
         method_stats: list[dict[str, Any]] = []
         if results:
             for item in results:
