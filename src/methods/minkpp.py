@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import copy
+import logging
 from typing import Any
 
 import numpy as np
@@ -55,6 +56,13 @@ class MinKPPMethod(BaseMethod):
             raise ValueError("MinKPPMethod requires 'ratio' in (0.0, 1.0].")
         if top_k < 2:
             raise ValueError("MinKPPMethod requires 'top_k' >= 2.")
+        if top_k > 20:
+            logging.warning(
+                "MinKPPMethod 'top_k' (%d) exceeds vLLM's default max_logprobs=20; "
+                "set 'model.max_logprobs' >= %d or vLLM will raise an error.",
+                top_k,
+                top_k,
+            )
         if eps <= 0.0:
             raise ValueError("MinKPPMethod requires positive 'eps'.")
 

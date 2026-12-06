@@ -50,6 +50,12 @@ class TestMinKPPInit:
         with pytest.raises(ValueError):
             MinKPPMethod(bad_params)
 
+    def test_warns_when_top_k_exceeds_default_max_logprobs(self, caplog):
+        with caplog.at_level("WARNING"):
+            method = MinKPPMethod({"top_k": 25})
+        assert method.top_k == 25
+        assert "max_logprobs=20" in caplog.text
+
 
 class TestMinKPPScoring:
     def test_standardized_score_matches_manual_calculation(self):
