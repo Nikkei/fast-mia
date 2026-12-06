@@ -47,6 +47,7 @@ KNOWN_DATA_KEYS: frozenset[str] = frozenset(
         "group_column",
         "text_length",
         "space_delimited_language",
+        "include_text_in_scores",
     }
 )
 
