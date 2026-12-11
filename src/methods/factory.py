@@ -19,6 +19,7 @@ from typing import Any
 from .aeca import AECAMethod
 from .base import BaseMethod
 from .blind import BlindMethod
+from .camia import CAMIAMethod
 from .conrecall import CONReCaLLMethod
 from .dcpdd import DCPDDMethod
 from .loss import LossMethod
@@ -45,6 +46,7 @@ METHOD_BUILDERS = {
     "neighbour": NeighbourMethod,
     "aeca": AECAMethod,
     "blind": BlindMethod,
+    "camia": CAMIAMethod,
 }
 
 _SCALAR_TYPES = (str, int, float, bool)
