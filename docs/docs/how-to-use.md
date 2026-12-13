@@ -248,7 +248,7 @@ The metadata files (`metadata.json` / `metadata.yaml`) include:
 | Section | Contents |
 |---------|----------|
 | `experiment` | Start/end time, duration |
-| `environment` | Python version, platform, hostname |
+| `environment` | Python version, platform, hostname, accelerator (`cuda`, `tpu`, or `cpu`) |
 | `git` | Commit hash, branch, dirty status |
 | `model` | Model ID, parameters |
 | `data` | Dataset path, format, sample counts |

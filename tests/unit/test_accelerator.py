@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -9,7 +10,12 @@ class TestAcceleratorDetection:
     def test_defaults_to_cpu_when_mocked_torch_is_not_explicit_true(self):
         # MockModule("torch") returns MagicMock for torch.cuda.is_available();
         # accelerator helpers must NOT treat MagicMock truthiness as CUDA.
-        with mock.patch.object(accelerator, "_load_xla_model", return_value=None):
+        env = {k: v for k, v in os.environ.items() if k != "PJRT_DEVICE"}
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(accelerator, "_load_xla_model", return_value=None),
+            mock.patch.object(accelerator.importlib.util, "find_spec", return_value=None),
+        ):
             assert accelerator.is_cuda_available() is False
             assert accelerator.is_tpu_available() is False
             assert accelerator.get_accelerator_type() == "cpu"
@@ -66,6 +72,39 @@ class TestAcceleratorDetection:
             mock.patch.object(accelerator.torch, "cuda", fake_cuda, create=True),
             mock.patch.object(accelerator, "_load_xla_model", return_value=fake_xm),
             mock.patch.dict(os.environ, {"PJRT_DEVICE": "TPU"}),
+        ):
+            assert accelerator.is_tpu_available() is True
+            assert accelerator.get_accelerator_type() == "tpu"
+
+    def test_detects_tpu_via_pjrt_env_without_torch_xla(self):
+        fake_cuda = SimpleNamespace(is_available=lambda: False)
+        with (
+            mock.patch.object(accelerator.torch, "cuda", fake_cuda, create=True),
+            mock.patch.object(accelerator, "_load_xla_model", return_value=None),
+            mock.patch.dict(os.environ, {"PJRT_DEVICE": "TPU"}),
+            mock.patch.object(
+                accelerator.torch,
+                "device",
+                side_effect=lambda name: SimpleNamespace(type=name),
+            ),
+        ):
+            assert accelerator.is_tpu_available() is True
+            assert accelerator.get_accelerator_type() == "tpu"
+            assert accelerator.get_torch_device().type == "cpu"
+
+    def test_detects_tpu_via_libtpu_and_device_node(self):
+        env = {k: v for k, v in os.environ.items() if k != "PJRT_DEVICE"}
+        fake_cuda = SimpleNamespace(is_available=lambda: False)
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(accelerator.torch, "cuda", fake_cuda, create=True),
+            mock.patch.object(accelerator, "_load_xla_model", return_value=None),
+            mock.patch.object(
+                accelerator.importlib.util,
+                "find_spec",
+                side_effect=lambda name: object() if name == "libtpu" else None,
+            ),
+            mock.patch.object(Path, "exists", return_value=True),
         ):
             assert accelerator.is_tpu_available() is True
             assert accelerator.get_accelerator_type() == "tpu"

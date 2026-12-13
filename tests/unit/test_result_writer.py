@@ -169,6 +169,7 @@ class TestResultWriter:
 
         assert "experiment" in metadata
         assert "environment" in metadata
+        assert metadata["environment"]["accelerator"] in {"cuda", "tpu", "cpu"}
         assert "git" in metadata
         assert "model" in metadata
         assert "data" in metadata

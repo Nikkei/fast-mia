@@ -14,11 +14,15 @@
 
 import gc
 import importlib
+import importlib.util
 import logging
 import os
+from pathlib import Path
 from types import ModuleType
 
 import torch
+
+_TPU_DEVICE_PATHS = ("/dev/accel0", "/dev/vfio/0", "/dev/vfio/noiommu-0")
 
 
 def _load_xla_model() -> ModuleType | None:
@@ -44,7 +48,7 @@ def is_cuda_available() -> bool:
 
 
 def is_tpu_available() -> bool:
-    """Return True when a Cloud TPU / PyTorch-XLA runtime is active."""
+    """Return True when a Cloud TPU (PyTorch/XLA or JAX/libtpu) runtime is active."""
     xm = _load_xla_model()
     if xm is not None:
         get_supported = getattr(xm, "get_xla_supported_devices", None)
@@ -55,8 +59,14 @@ def is_tpu_available() -> bool:
                     return True
             except Exception:
                 pass
-        if os.environ.get("PJRT_DEVICE", "").upper() == "TPU":
-            return True
+
+    if os.environ.get("PJRT_DEVICE", "").upper() == "TPU":
+        return True
+
+    if importlib.util.find_spec("libtpu") is not None and any(
+        Path(p).exists() for p in _TPU_DEVICE_PATHS
+    ):
+        return True
 
     return False
 
@@ -70,20 +80,17 @@ def get_accelerator_type() -> str:
     return "cpu"
 
 
-def get_torch_device(prefer_xla: bool = True) -> torch.device:
+def get_torch_device() -> torch.device:
     """Return the appropriate ``torch.device`` for auxiliary PyTorch models.
 
-    Args:
-        prefer_xla: Return the XLA device when TPU is active; when False on TPU,
-            fall back to CPU to avoid XLA graph compilation for tiny workloads.
-
-    Returns:
-        Device object suitable for ``model.to(device)`` and ``tensor.to(device)``
+    Returns ``cuda`` on NVIDIA GPUs, ``xla`` when ``torch_xla`` is active on
+    TPU, or ``cpu`` otherwise (including JAX-based ``vllm-tpu`` environments
+    without ``torch_xla``).
     """
     backend = get_accelerator_type()
     if backend == "cuda":
         return torch.device("cuda")
-    if backend == "tpu" and prefer_xla:
+    if backend == "tpu":
         xm = _load_xla_model()
         if xm is not None and callable(getattr(xm, "xla_device", None)):
             try:
