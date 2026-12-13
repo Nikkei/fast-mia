@@ -229,40 +229,103 @@ class TestDataLoader:
         assert loader.text_column == "input"
         assert loader.label_column == "label"
     
-    @mock.patch("src.data_loader.load_dataset")
-    def test_load_mimir(self, mock_load_dataset):
-        """Test loading data from Mimir dataset"""
-        # Create a mock dataset without using Dataset.from_dict()
-        # Mimir dataset uses direct dictionary access: dataset["member"] and dataset["nonmember"]
-        mock_dataset = {
-            "member": ["This is a Mimir sample text."],
-            "nonmember": ["This is a Mimir sample text."],
-        }
-        mock_load_dataset.return_value = mock_dataset
-        
-        # Load Mimir dataset
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_load_mimir(self, mock_hf_hub_download, tmp_path: Path):
+        """Test loading data from Mimir dataset via direct Hub JSONL files"""
+        member_file = tmp_path / "member.jsonl"
+        nonmember_file = tmp_path / "nonmember.jsonl"
+        member_file.write_text('"This is a Mimir member text."\n', encoding="utf-8")
+        nonmember_file.write_text(
+            '"This is a Mimir nonmember text."\n', encoding="utf-8"
+        )
+        mock_hf_hub_download.side_effect = [str(member_file), str(nonmember_file)]
+
         data_path = "iamgroot42/mimir_pc_702"
         token = "test_token"
         loader = DataLoader.load_mimir(data_path, token)
-        
-        # Verify that the mock is called correctly
-        mock_load_dataset.assert_called_once_with(
-            "iamgroot42/mimir", "pile_cc", split="ngram_7_0.2", token=token, trust_remote_code=True
-        )
-        
-        
-        # Get and verify data
+
+        assert mock_hf_hub_download.call_args_list == [
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_1000_512/train/pile_cc_ngram_7_0.2.jsonl",
+                repo_type="dataset",
+                token=token,
+            ),
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_1000_512/test/pile_cc_ngram_7_0.2.jsonl",
+                repo_type="dataset",
+                token=token,
+            ),
+        ]
+
         texts, labels = loader.get_data()
-        assert len(texts) == 2
-        assert len(labels) == 2
-        assert texts[0] == "This is a Mimir sample text."
-        assert texts[1] == "This is a Mimir sample text."
-        assert labels[0] == 1
-        assert labels[1] == 0
-        
-        # Verify column names are set correctly for Mimir
+        assert texts == [
+            "This is a Mimir member text.",
+            "This is a Mimir nonmember text.",
+        ]
+        assert labels == [1, 0]
         assert loader.text_column == "input"
         assert loader.label_column == "label"
+
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_load_mimir_full_pile_none_and_zip_pairing(
+        self, mock_hf_hub_download, tmp_path: Path
+    ):
+        """Test full_pile cache directory, 'none' suffix, and 1:1 zip pairing"""
+        member_file = tmp_path / "full_pile_train.jsonl"
+        nonmember_file = tmp_path / "full_pile_test.jsonl"
+        # Simulate train having more lines than test (as in filtered Mimir splits)
+        member_file.write_text(
+            '"member 1"\n"member 2"\n"member 3"\n', encoding="utf-8"
+        )
+        nonmember_file.write_text('"nonmember 1"\n"nonmember 2"\n', encoding="utf-8")
+        mock_hf_hub_download.side_effect = [str(member_file), str(nonmember_file)]
+
+        loader = DataLoader.load_mimir("iamgroot42/mimir_fp_none", "test_token")
+
+        assert mock_hf_hub_download.call_args_list == [
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_10000_512/train/full_pile.jsonl",
+                repo_type="dataset",
+                token="test_token",
+            ),
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_10000_512/test/full_pile.jsonl",
+                repo_type="dataset",
+                token="test_token",
+            ),
+        ]
+        texts, labels = loader.get_data()
+        assert texts == ["member 1", "member 2", "nonmember 1", "nonmember 2"]
+        assert labels == [1, 1, 0, 0]
+
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_load_mimir_unavailable_domain_ngram_combination(
+        self, mock_hf_hub_download
+    ):
+        """Test clear ValueError when Hub split file does not exist for domain"""
+        from huggingface_hub.errors import EntryNotFoundError
+
+        mock_hf_hub_download.side_effect = EntryNotFoundError("404 Not Found")
+        with pytest.raises(ValueError, match="not available for domain 'c4'"):
+            DataLoader.load_mimir("iamgroot42/mimir_c4_702", "test_token")
+
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_load_mimir_rejects_non_string_jsonl_line(
+        self, mock_hf_hub_download, tmp_path: Path
+    ):
+        """Test ValueError when a Mimir JSONL line is not a JSON string"""
+        bad_file = tmp_path / "bad.jsonl"
+        ok_file = tmp_path / "ok.jsonl"
+        bad_file.write_text('{"unexpected": "object"}\n', encoding="utf-8")
+        ok_file.write_text('"valid text"\n', encoding="utf-8")
+        mock_hf_hub_download.side_effect = [str(bad_file), str(ok_file)]
+
+        with pytest.raises(ValueError, match="Expected JSON string at line 1"):
+            DataLoader.load_mimir("iamgroot42/mimir_pc_702", "test_token")
 
     def test_parquet_format(self):
         """Test loading data from Parquet file"""
