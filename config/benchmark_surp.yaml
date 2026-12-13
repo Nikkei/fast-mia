@@ -1,7 +1,7 @@
 # Benchmark configuration for SURP (Surprising Token Selection, arXiv:2407.21248)
 # Run with:
 #   uv run --with 'vllm==0.29.0' python main.py --config config/benchmark_surp.yaml --detailed-report
-# Note: `prompt_logprobs: 20` enables top-K Shannon entropy filtering; set to `0` for causal window mode.
+# Note: `top_k` (default 20) automatically upgrades `prompt_logprobs` when configured lower.
 # On T4 GPUs (no bfloat16), add `dtype: float16` under `model`.
 
 model:

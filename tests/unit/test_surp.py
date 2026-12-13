@@ -40,7 +40,7 @@ class TestSURPInit:
         assert method.method_name == "surp"
         assert method.entropy_threshold == 5.0
         assert method.k == 20.0
-        assert method.window_size == 5
+        assert method.top_k == 20
 
     @pytest.mark.parametrize(
         "bad_params",
@@ -48,12 +48,18 @@ class TestSURPInit:
             {"entropy_threshold": -0.1},
             {"k": 0.0},
             {"k": 105.0},
-            {"window_size": 0},
+            {"top_k": 1},
         ],
     )
     def test_invalid_params_raise(self, bad_params):
         with pytest.raises(ValueError):
             SURPMethod(bad_params)
+
+    def test_top_k_above_20_logs_warning(self, caplog):
+        with caplog.at_level("WARNING"):
+            method = SURPMethod({"top_k": 50})
+        assert method.top_k == 50
+        assert "exceeds vLLM's default max_logprobs=20" in caplog.text
 
 
 class TestSURPScoring:
@@ -98,15 +104,25 @@ class TestSURPScoring:
         method = SURPMethod({"entropy_threshold": 5.0, "k": 50.0})
         assert method.process_output(out) == pytest.approx(-4.0)
 
-    def test_causal_window_mode_detects_surprising_drop_without_topk(self):
-        # Confident context [-0.1, -0.1, -0.1] followed by a surprising spike -6.0
-        nonmember_out = make_single_lp_output(
-            [0, 1, 2, 3, 4], [-0.1, -0.1, -0.1, -6.0]
-        )
-        member_out = make_single_lp_output([0, 1, 2, 3, 4], [-0.1, -0.1, -0.1, -0.2])
+    def test_run_upgrades_prompt_logprobs_when_below_top_k(self):
+        from src.methods.base import BaseMethod
 
-        method = SURPMethod({"entropy_threshold": 1.0, "k": 20.0, "window_size": 2})
-        assert method.process_output(member_out) > method.process_output(nonmember_out)
+        BaseMethod.clear_cache()
+        model = mock.MagicMock()
+        model.model_config.model = "dummy-model"
+        sampling_params = mock.MagicMock()
+        sampling_params.prompt_logprobs = 0
+
+        out = make_topk_output([0, 10, 11], [{10: -0.1, 20: -2.3}, {11: -1.5, 21: -0.3}])
+        model.generate.return_value = [out]
+
+        method = SURPMethod({"top_k": 20})
+        scores = method.run(["hello world"], model, sampling_params)
+
+        assert len(scores) == 1
+        assert sampling_params.prompt_logprobs == 0
+        passed_params = model.generate.call_args[0][1]
+        assert passed_params.prompt_logprobs == 20
 
     def test_fallback_when_entropy_threshold_excludes_all_tokens(self):
         out = make_single_lp_output([0, 1, 2], [-1.0, -3.0])

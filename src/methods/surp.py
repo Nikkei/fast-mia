@@ -12,9 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
+import logging
 from typing import Any
 
 import numpy as np
+from vllm import LLM, SamplingParams
+from vllm.lora.request import LoRARequest
 from vllm.outputs import RequestOutput
 
 from .base import BaseMethod
@@ -27,10 +31,9 @@ class SURPMethod(BaseMethod):
     positions, filtering out genuinely ambiguous positions where even training
     members incur low token probabilities (Zhang & Wu, 2024; arXiv:2407.21248).
 
-    Supports zero-extra-inference operation under both ``prompt_logprobs: 0``
-    (estimating local contextual uncertainty from a causal sliding window of
-    preceding token NLLs) and ``prompt_logprobs > 0`` (computing truncated
-    Shannon entropy directly from top-K candidate logprobs).
+    Estimates per-position Shannon entropy from vLLM's top-K ``prompt_logprobs``
+    and automatically upgrades ``sampling_params.prompt_logprobs`` to ``top_k``
+    when configured lower.
     """
 
     def __init__(self, method_config: dict[str, Any] = None) -> None:
@@ -42,9 +45,8 @@ class SURPMethod(BaseMethod):
                   entropy (Eq. 2), >= 0.0 (default 5.0)
                 - k: Percentage in (0.0, 100.0] between min and max log-prob
                   defining L^k (Eq. 3) (default 20.0)
-                - window_size: Causal prefix window size for local entropy-rate
-                  estimation when top-K prompt logprobs are unavailable
-                  (default 5)
+                - top_k: Minimum number of top prompt_logprobs requested from
+                  vLLM to estimate position entropy, >= 2 (default 20)
 
         Raises:
             ValueError: If parameters are out of range
@@ -52,19 +54,42 @@ class SURPMethod(BaseMethod):
         config = dict(method_config) if method_config is not None else {}
         entropy_threshold = float(config.get("entropy_threshold", 5.0))
         k = float(config.get("k", 20.0))
-        window_size = int(config.get("window_size", 5))
+        top_k = int(config.get("top_k", 20))
 
         if entropy_threshold < 0.0:
             raise ValueError("SURPMethod requires 'entropy_threshold' >= 0.0.")
         if not (0.0 < k <= 100.0):
             raise ValueError("SURPMethod requires 'k' in (0.0, 100.0].")
-        if window_size < 1:
-            raise ValueError("SURPMethod requires 'window_size' >= 1.")
+        if top_k < 2:
+            raise ValueError("SURPMethod requires 'top_k' >= 2.")
+        if top_k > 20:
+            logging.warning(
+                "SURPMethod 'top_k' (%d) exceeds vLLM's default max_logprobs=20; "
+                "set 'model.max_logprobs' >= %d or vLLM will raise an error.",
+                top_k,
+                top_k,
+            )
 
         super().__init__("surp", config)
         self.entropy_threshold = entropy_threshold
         self.k = k
-        self.window_size = window_size
+        self.top_k = top_k
+
+    def _ensure_top_k_sampling_params(
+        self, sampling_params: SamplingParams
+    ) -> SamplingParams:
+        """Ensure ``sampling_params.prompt_logprobs`` requests at least ``top_k``."""
+        current = getattr(sampling_params, "prompt_logprobs", None)
+        if (
+            isinstance(current, int)
+            and not isinstance(current, bool)
+            and current >= self.top_k
+        ):
+            return sampling_params
+
+        cloned = copy.copy(sampling_params)
+        cloned.prompt_logprobs = self.top_k
+        return cloned
 
     @staticmethod
     def _topk_shannon_entropy(prompt_logprob: dict[int, Any]) -> float:
@@ -87,25 +112,12 @@ class SURPMethod(BaseMethod):
             entropy -= float(residual * np.log(residual))
         return max(0.0, entropy)
 
-    def _causal_window_uncertainty(self, nll: np.ndarray) -> np.ndarray:
-        """Estimate local entropy rate from preceding window NLLs."""
-        num_tokens = nll.size
-        entropies = np.empty(num_tokens, dtype=np.float64)
-        for idx in range(num_tokens):
-            if idx == 0:
-                entropies[0] = nll[0]
-            else:
-                start = max(0, idx - self.window_size)
-                entropies[idx] = float(np.mean(nll[start:idx]))
-        return entropies
-
     def _extract_log_probs_and_entropies(
         self, output: RequestOutput
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Extract aligned token logprobs and per-position entropy estimates."""
+        """Extract aligned token logprobs and per-position top-K entropy estimates."""
         token_log_probs: list[float] = []
         topk_entropies: list[float] = []
-        has_topk = False
 
         for token_id, prompt_logprob in zip(
             output.prompt_token_ids, output.prompt_logprobs, strict=True
@@ -113,20 +125,12 @@ class SURPMethod(BaseMethod):
             if prompt_logprob is None:
                 continue
             token_log_probs.append(prompt_logprob[token_id].logprob)
-            if len(prompt_logprob) > 1:
-                has_topk = True
-                topk_entropies.append(self._topk_shannon_entropy(prompt_logprob))
-            else:
-                topk_entropies.append(0.0)
+            topk_entropies.append(self._topk_shannon_entropy(prompt_logprob))
 
-        log_probs_arr = np.asarray(token_log_probs, dtype=np.float64)
-        if log_probs_arr.size == 0:
-            return log_probs_arr, np.array([], dtype=np.float64)
-
-        if has_topk:
-            return log_probs_arr, np.asarray(topk_entropies, dtype=np.float64)
-
-        return log_probs_arr, self._causal_window_uncertainty(-log_probs_arr)
+        return (
+            np.asarray(token_log_probs, dtype=np.float64),
+            np.asarray(topk_entropies, dtype=np.float64),
+        )
 
     def process_output(self, output: RequestOutput) -> float:
         """Process model output and calculate SURP score.
@@ -158,3 +162,21 @@ class SURPMethod(BaseMethod):
         if surprising.size == 0:
             surprising = candidate_log_probs
         return float(np.mean(surprising))
+
+    def run(
+        self,
+        texts: list[str],
+        model: LLM,
+        sampling_params: SamplingParams,
+        lora_request: LoRARequest = None,
+        data_config: dict[str, Any] = None,
+    ) -> list[float]:
+        """Run SURP scoring with top-K prompt logprobs enabled."""
+        upgraded_params = self._ensure_top_k_sampling_params(sampling_params)
+        return super().run(
+            texts,
+            model,
+            upgraded_params,
+            lora_request,
+            data_config,
+        )
