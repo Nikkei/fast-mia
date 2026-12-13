@@ -38,13 +38,10 @@ class SURPMethod(BaseMethod):
 
         Args:
             method_config: Method configuration
-                - ratio: Fraction of lowest log-prob tokens selected among
-                  low-entropy positions, in (0.0, 1.0] (default 0.2)
-                - entropy_percentile: Percentile cutoff in (0.0, 100.0] used to
-                  identify low-entropy positions when entropy_threshold is None
-                  (default 50.0)
-                - entropy_threshold: Optional explicit upper bound on position
-                  entropy (default None)
+                - entropy_threshold: Absolute upper bound (epsilon_e) on position
+                  entropy (Eq. 2), >= 0.0 (default 5.0)
+                - k: Percentage in (0.0, 100.0] between min and max log-prob
+                  defining L^k (Eq. 3) (default 20.0)
                 - window_size: Causal prefix window size for local entropy-rate
                   estimation when top-K prompt logprobs are unavailable
                   (default 5)
@@ -53,27 +50,20 @@ class SURPMethod(BaseMethod):
             ValueError: If parameters are out of range
         """
         config = dict(method_config) if method_config is not None else {}
-        ratio = float(config.get("ratio", 0.2))
-        entropy_percentile = float(config.get("entropy_percentile", 50.0))
-        raw_threshold = config.get("entropy_threshold")
-        entropy_threshold = float(raw_threshold) if raw_threshold is not None else None
+        entropy_threshold = float(config.get("entropy_threshold", 5.0))
+        k = float(config.get("k", 20.0))
         window_size = int(config.get("window_size", 5))
 
-        if not (0.0 < ratio <= 1.0):
-            raise ValueError("SURPMethod requires 'ratio' in (0.0, 1.0].")
-        if not (0.0 < entropy_percentile <= 100.0):
-            raise ValueError(
-                "SURPMethod requires 'entropy_percentile' in (0.0, 100.0]."
-            )
-        if entropy_threshold is not None and entropy_threshold < 0.0:
+        if entropy_threshold < 0.0:
             raise ValueError("SURPMethod requires 'entropy_threshold' >= 0.0.")
+        if not (0.0 < k <= 100.0):
+            raise ValueError("SURPMethod requires 'k' in (0.0, 100.0].")
         if window_size < 1:
             raise ValueError("SURPMethod requires 'window_size' >= 1.")
 
         super().__init__("surp", config)
-        self.ratio = ratio
-        self.entropy_percentile = entropy_percentile
         self.entropy_threshold = entropy_threshold
+        self.k = k
         self.window_size = window_size
 
     @staticmethod
@@ -151,18 +141,20 @@ class SURPMethod(BaseMethod):
         if token_log_probs.size == 0:
             return 0.0
 
-        cutoff = (
-            self.entropy_threshold
-            if self.entropy_threshold is not None
-            else float(np.percentile(entropies, self.entropy_percentile)) + 1e-12
-        )
-        low_entropy_mask = entropies <= cutoff
+        low_entropy_mask = entropies <= self.entropy_threshold
         candidate_log_probs = (
             token_log_probs[low_entropy_mask]
             if np.any(low_entropy_mask)
             else token_log_probs
         )
 
-        k_length = max(1, int(candidate_log_probs.size * self.ratio))
-        lowest_k = np.sort(candidate_log_probs)[:k_length]
-        return float(np.mean(lowest_k))
+        min_lp = float(np.min(token_log_probs))
+        max_lp = float(np.max(token_log_probs))
+        l_k = min_lp + (self.k / 100.0) * (max_lp - min_lp)
+        if self.k == 100.0:
+            surprising = candidate_log_probs[candidate_log_probs <= l_k]
+        else:
+            surprising = candidate_log_probs[candidate_log_probs < l_k]
+        if surprising.size == 0:
+            surprising = candidate_log_probs
+        return float(np.mean(surprising))

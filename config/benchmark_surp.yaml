@@ -35,11 +35,11 @@ methods:
       ratio: 0.2
   - type: "surp"
     params:
-      ratio: 0.2
-      entropy_percentile: 50.0
+      entropy_threshold: 5.0
+      k: 20.0
   - type: "surp"
     params:
-      ratio: 0.4
-      entropy_percentile: 50.0
+      entropy_threshold: 3.0
+      k: 40.0
 
 output_dir: "./results"

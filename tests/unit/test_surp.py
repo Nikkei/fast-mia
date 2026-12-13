@@ -38,19 +38,16 @@ class TestSURPInit:
     def test_defaults(self):
         method = SURPMethod()
         assert method.method_name == "surp"
-        assert method.ratio == 0.2
-        assert method.entropy_percentile == 50.0
-        assert method.entropy_threshold is None
+        assert method.entropy_threshold == 5.0
+        assert method.k == 20.0
         assert method.window_size == 5
 
     @pytest.mark.parametrize(
         "bad_params",
         [
-            {"ratio": 0.0},
-            {"ratio": 1.5},
-            {"entropy_percentile": 0.0},
-            {"entropy_percentile": 120.0},
             {"entropy_threshold": -0.1},
+            {"k": 0.0},
+            {"k": 105.0},
             {"window_size": 0},
         ],
     )
@@ -80,13 +77,26 @@ class TestSURPScoring:
         member_out = make_topk_output([0, 10, 11], [peaked_member, ambiguous_pos])
         nonmember_out = make_topk_output([0, 99, 11], [peaked_nonmember, ambiguous_pos])
 
-        method = SURPMethod({"ratio": 1.0, "entropy_percentile": 50.0})
+        method = SURPMethod({"entropy_threshold": 0.5, "k": 100.0})
         member_score = method.process_output(member_out)
         nonmember_score = method.process_output(nonmember_out)
 
         assert member_score == pytest.approx(math.log(0.95))
         assert nonmember_score == pytest.approx(math.log(0.01))
         assert member_score > nonmember_score
+
+    def test_eq3_selects_tokens_below_lk_threshold(self):
+        # All positions have low entropy; log_probs = [-0.1, -0.5, -2.0, -4.0]
+        # min=-4.0, max=-0.1, k=50 -> L^k = -4.0 + 0.5 * 3.9 = -2.05 -> only -4.0 < L^k
+        low_ent = [
+            {1: -0.1, 2: -4.0},
+            {1: -0.5, 2: -4.0},
+            {1: -2.0, 2: -0.2},
+            {1: -4.0, 2: -0.02},
+        ]
+        out = make_topk_output([0, 1, 1, 1, 1], low_ent)
+        method = SURPMethod({"entropy_threshold": 5.0, "k": 50.0})
+        assert method.process_output(out) == pytest.approx(-4.0)
 
     def test_causal_window_mode_detects_surprising_drop_without_topk(self):
         # Confident context [-0.1, -0.1, -0.1] followed by a surprising spike -6.0
@@ -95,13 +105,13 @@ class TestSURPScoring:
         )
         member_out = make_single_lp_output([0, 1, 2, 3, 4], [-0.1, -0.1, -0.1, -0.2])
 
-        method = SURPMethod({"ratio": 0.25, "entropy_percentile": 75.0, "window_size": 2})
+        method = SURPMethod({"entropy_threshold": 1.0, "k": 20.0, "window_size": 2})
         assert method.process_output(member_out) > method.process_output(nonmember_out)
 
     def test_fallback_when_entropy_threshold_excludes_all_tokens(self):
         out = make_single_lp_output([0, 1, 2], [-1.0, -3.0])
-        method = SURPMethod({"ratio": 0.5, "entropy_threshold": 0.0})
-        # Falls back to all token_log_probs instead of returning NaN
+        method = SURPMethod({"entropy_threshold": 0.0, "k": 50.0})
+        # Falls back to all token_log_probs, then selects -3.0 (< -2.0)
         assert method.process_output(out) == pytest.approx(-3.0)
 
     def test_empty_output_returns_zero(self):

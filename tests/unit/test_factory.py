@@ -30,7 +30,7 @@ class TestMethodFactory:
         ("neighbour", NeighbourMethod, {}),
         ("aeca", AECAMethod, {}),
         ("blind", BlindMethod, {"features": "tfidf"}),
-        ("surp", SURPMethod, {"ratio": 0.2}),
+        ("surp", SURPMethod, {"entropy_threshold": 5.0, "k": 20.0}),
     ])
     def test_create_method(self, type_, cls, params):
         method = MethodFactory.create_method({"type": type_, "params": params})
