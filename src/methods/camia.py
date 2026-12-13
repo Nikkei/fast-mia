@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import math
 from typing import Any
 
 import numpy as np
@@ -22,9 +21,29 @@ from vllm.outputs import RequestOutput
 
 from .base import BaseMethod
 
-_SUPPORTED_SIGNALS = ("combined", "slope", "cbm", "cbpm", "mean_below")
+_SUPPORTED_SIGNALS = (
+    "combined",
+    "calibrated_loss",
+    "count_above",
+    "cbm",
+    "cbpm",
+    "slope",
+    "approx_entropy",
+    "lz_complexity",
+)
 _SUPPORTED_AGGREGATIONS = ("edgington", "linear")
-_COMBINED_COMPONENTS = ("mean_below", "cbm", "cbpm", "slope")
+_COMBINED_COMPONENTS = (
+    "calibrated_loss",
+    "count_above",
+    "cbm",
+    "cbpm",
+    "slope",
+    "approx_entropy",
+    "lz_complexity",
+)
+_COUNT_ABOVE_THRESHOLDS = (-1.0, -2.0, -3.0)
+_LZ_BINS = (3, 4, 5)
+_SIGNAL_CUTOFF = 200
 
 
 def _empirical_cdf(values: np.ndarray) -> np.ndarray:
@@ -42,12 +61,68 @@ def _empirical_cdf(values: np.ndarray) -> np.ndarray:
     return ranks / float(n)
 
 
+def _approximate_entropy(
+    values: np.ndarray, m: int = 2, r_factor: float = 0.2, cut_off: int = _SIGNAL_CUTOFF
+) -> float:
+    """Compute approximate entropy (ApEn) of a token log-prob sequence."""
+    x = values[:cut_off]
+    n = x.size
+    if n <= m + 1:
+        return 0.0
+    std = float(np.std(x))
+    if std == 0.0:
+        return 0.0
+    r = r_factor * std
+
+    def _phi(m_len: int) -> float:
+        x_re = np.lib.stride_tricks.sliding_window_view(x, m_len)
+        count = n - m_len + 1
+        dists = np.max(np.abs(x_re[:, None, :] - x_re[None, :, :]), axis=2)
+        c = np.sum(dists <= r, axis=0) / float(count)
+        return float(np.sum(np.log(c)) / float(count))
+
+    return abs(_phi(m) - _phi(m + 1))
+
+
+def _lempel_ziv_complexity(
+    values: np.ndarray, num_bins: int, cut_off: int = _SIGNAL_CUTOFF
+) -> float:
+    """Compute normalized Lempel-Ziv complexity of binned token log-probs."""
+    x = values[:cut_off]
+    n = x.size
+    if n == 0:
+        return 0.0
+    x_min = float(np.min(x))
+    bins_edges = np.linspace(x_min, 0.0, 100)
+    digitized = np.digitize(x, bins=bins_edges, right=True)
+    d_min = float(np.min(digitized))
+    d_max = float(np.max(digitized))
+    if d_min == d_max:
+        return 1.0 / float(n)
+    bins = np.linspace(d_min, d_max, num_bins + 1)[1:]
+    sequence = np.searchsorted(bins, digitized, side="left")
+
+    sub_strings: set[tuple[int, ...]] = set()
+    ind = 0
+    inc = 1
+    while ind + inc <= n:
+        sub_str = tuple(int(v) for v in sequence[ind : ind + inc])
+        if sub_str in sub_strings:
+            inc += 1
+        else:
+            sub_strings.add(sub_str)
+            ind += inc
+            inc = 1
+    return float(len(sub_strings)) / float(n)
+
+
 class CAMIAMethod(BaseMethod):
     """Context-Aware Membership Inference Attack (CAMIA).
 
-    Captures sequence-level token loss dynamics (count below mean, count below
-    prefix mean, loss trajectory slope, and below-mean log-likelihood) calibrated
-    by lexical token diversity, requiring zero additional model forward passes
+    Extracts inference-free sequence-level token log-probability signals
+    (token-diversity-calibrated loss, fixed-threshold count above, count below
+    mean, count below prefix mean, trajectory slope, approximate entropy, and
+    Lempel-Ziv complexity) requiring zero additional model forward passes
     beyond standard prompt logprobs (Chang et al., 2025; arXiv:2409.13745).
     """
 
@@ -56,12 +131,13 @@ class CAMIAMethod(BaseMethod):
 
         Args:
             method_config: Method configuration
-                - signal: Which dynamic signal to score ('combined', 'slope',
-                  'cbm', 'cbpm', 'mean_below'; default 'combined')
+                - signal: Which signal to score ('combined', 'calibrated_loss',
+                  'count_above', 'cbm', 'cbpm', 'slope', 'approx_entropy', or
+                  'lz_complexity'; default 'combined')
                 - aggregation: Signal combination rule when signal='combined'
                   ('edgington' or 'linear'; default 'edgington')
-                - diversity_calibration: Penalize low-diversity repetitive
-                  token sequences (default True)
+                - diversity_calibration: Divide mean log-prob by token diversity
+                  ratio per Eq. 2 (default True)
 
         Raises:
             ValueError: If 'signal' or 'aggregation' is unsupported
@@ -105,43 +181,54 @@ class CAMIAMethod(BaseMethod):
         if token_log_probs.size == 0:
             return dict.fromkeys(_COMBINED_COMPONENTS, 0.0)
 
-        nll = -token_log_probs
-        num_tokens = int(nll.size)
+        num_tokens = int(token_log_probs.size)
         diversity = self._compute_diversity(output, num_tokens)
 
-        mean_nll = float(np.mean(nll))
-        below_mean = nll <= mean_nll
-        cbm = float(np.mean(below_mean)) * diversity
+        mean_lp = float(np.mean(token_log_probs))
+        # Eq. 2: loss / diversity (since log-prob <= 0, dividing by a low
+        # diversity ratio makes the score more negative for repetitive text).
+        calibrated_loss = mean_lp / max(diversity, 1e-6)
+
+        lp_cut = token_log_probs[:_SIGNAL_CUTOFF]
+        count_above = float(
+            np.mean([np.mean(lp_cut >= t) for t in _COUNT_ABOVE_THRESHOLDS])
+        )
+        cbm = float(np.mean(token_log_probs > mean_lp))
 
         if num_tokens >= 2:
-            prefix_means = np.cumsum(nll[:-1]) / np.arange(
+            prefix_means = np.cumsum(token_log_probs[:-1]) / np.arange(
                 1, num_tokens, dtype=np.float64
             )
-            cbpm = float(np.mean(nll[1:] <= prefix_means)) * diversity
+            cbpm = float(np.mean(token_log_probs[1:] > prefix_means))
 
             positions = np.linspace(0.0, 1.0, num_tokens, dtype=np.float64) - 0.5
             denom = float(np.dot(positions, positions))
-            raw_slope = (
-                float(np.dot(positions, nll - mean_nll) / denom) if denom > 0.0 else 0.0
+            # Positive log-prob slope (decreasing NLL) as default orientation;
+            # may need flipping depending on the dataset.
+            slope = (
+                float(np.dot(positions, token_log_probs - mean_lp) / denom)
+                if denom > 0.0
+                else 0.0
             )
-            # Memorized sequences transition from uncertain start to low loss
-            # (negative NLL slope -> higher membership score when negated).
-            neg_slope = -raw_slope * diversity
         else:
             cbpm = cbm
-            neg_slope = 0.0
+            slope = 0.0
 
-        # Log-space diversity penalty lowers scores for repetitive sequences
-        # while leaving fully diverse sequences (diversity == 1.0) unchanged.
-        mean_below = float(np.mean(token_log_probs[below_mean])) + math.log(
-            max(diversity, 1e-6)
+        neg_approx_entropy = -_approximate_entropy(token_log_probs)
+        neg_lz = -float(
+            np.mean(
+                [_lempel_ziv_complexity(token_log_probs, bins) for bins in _LZ_BINS]
+            )
         )
 
         return {
-            "mean_below": mean_below,
+            "calibrated_loss": calibrated_loss,
+            "count_above": count_above,
             "cbm": cbm,
             "cbpm": cbpm,
-            "slope": neg_slope,
+            "slope": slope,
+            "approx_entropy": neg_approx_entropy,
+            "lz_complexity": neg_lz,
         }
 
     def process_output(self, output: RequestOutput) -> float:
@@ -156,12 +243,9 @@ class CAMIAMethod(BaseMethod):
         signals = self._extract_signals(output)
         if self.signal != "combined":
             return signals[self.signal]
-        return float(
-            signals["mean_below"]
-            + signals["cbm"]
-            + signals["cbpm"]
-            + 0.1 * signals["slope"]
-        )
+        # Single-sample fallback: sums raw signals without cross-batch CDF
+        # normalization (components span different scales; prefer 'edgington').
+        return float(sum(signals[comp] for comp in _COMBINED_COMPONENTS))
 
     def run(
         self,

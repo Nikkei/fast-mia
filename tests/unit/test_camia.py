@@ -93,6 +93,25 @@ class TestCAMIAScoring:
         assert method.process_output(empty_out) == 0.0
         assert isinstance(method.process_output(single_out), float)
 
+    def test_aligned_paper_signals_and_diversity_calibration(self):
+        log_probs = [-2.0, -1.0, -0.5, -0.2, -0.1, -0.1]
+        diverse_out = make_output([10, 11, 12, 13, 14, 15, 16], log_probs)
+        repetitive_out = make_output([10, 11, 11, 11, 11, 11, 11], log_probs)
+
+        cal_loss = CAMIAMethod({"signal": "calibrated_loss"})
+        assert cal_loss.process_output(diverse_out) > cal_loss.process_output(
+            repetitive_out
+        )
+
+        count_above = CAMIAMethod({"signal": "count_above"})
+        assert 0.0 <= count_above.process_output(diverse_out) <= 1.0
+
+        apen = CAMIAMethod({"signal": "approx_entropy"})
+        assert apen.process_output(diverse_out) <= 0.0
+
+        lz = CAMIAMethod({"signal": "lz_complexity"})
+        assert lz.process_output(diverse_out) <= 0.0
+
     def test_benchmark_config_loads_cleanly(self):
         from pathlib import Path
 
