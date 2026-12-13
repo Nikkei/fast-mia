@@ -7,11 +7,14 @@ echo "=== Setting up fast-mia Cloud TPU environment ==="
 
 # Verify TPU devices are visible on the host
 echo "Checking TPU device nodes..."
-if ls /dev/accel* /dev/vfio/* &>/dev/null; then
+shopt -s nullglob
+TPU_DEVICES=(/dev/accel* /dev/vfio/[0-9]* /dev/vfio/noiommu-*)
+shopt -u nullglob
+if (( ${#TPU_DEVICES[@]} > 0 )); then
     echo "TPU device nodes detected:"
-    ls -1 /dev/accel* /dev/vfio/* 2>/dev/null || true
+    printf '  %s\n' "${TPU_DEVICES[@]}"
 else
-    echo "WARNING: No /dev/accel* or /dev/vfio/* device nodes detected yet."
+    echo "WARNING: No /dev/accel* or /dev/vfio/* TPU device nodes detected yet."
 fi
 
 # Create persistent XLA compilation cache directory so repeated evaluations

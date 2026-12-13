@@ -132,7 +132,7 @@ For smaller models (e.g., Qwen2.5-0.5B), you can use the default A100 40GB:
 
 ## Running on Google Cloud TPU
 
-Fast-MIA also supports single-host Cloud TPU VMs (such as **TPU v6e Trillium** and **TPU v5e**) through `gcp/submit_tpu_job.sh` and `config/tpu-sample.yaml`. Accelerator detection, memory cleanup (`BaseMethod.cleanup_model`), RNG seeding, and fixed-shape batched masked-LM inference in `neighbour` automatically adapt when `PJRT_DEVICE=TPU` / `torch_xla` is active.
+Fast-MIA also supports single-host Cloud TPU VMs (such as **TPU v6e Trillium** and **TPU v5e**) through `gcp/submit_tpu_job.sh` and `config/tpu-sample.yaml`. Accelerator detection (`PJRT_DEVICE=TPU`, `libtpu`, or `torch_xla`), memory cleanup (`BaseMethod.cleanup_model`), and RNG seeding automatically adapt across CUDA, TPU, and CPU runtimes.
 
 ### TPU Quick Start
 
@@ -150,7 +150,7 @@ This workflow:
 1. Creates (or restarts) a Cloud TPU VM via `gcloud compute tpus tpu-vm`
 2. Transfers the repository and any referenced local dataset file
 3. Installs `uv`, project dependencies, and initializes `~/.cache/xla_compile_cache` via `gcp/setup_tpu_instance.sh`
-4. Runs `main.py` under `PJRT_DEVICE=TPU` with `--with 'vllm-tpu'`
+4. Runs `main.py` under `PJRT_DEVICE=TPU` with `--with 'vllm-tpu'` and persistent XLA/JAX compilation cache variables (`VLLM_XLA_CACHE_PATH`, `JAX_COMPILATION_CACHE_DIR`, and `XLA_PERSISTENT_CACHE_PATH`)
 5. Uploads `results/` to GCS and stops (or deletes) the TPU VM
 
 ### TPU CLI Options (`gcp/submit_tpu_job.sh`)
@@ -165,7 +165,7 @@ This workflow:
 | `--runtime-version` | Auto-inferred | TPU VM software version (`v2-alpha-tpuv6e` for `v6e-*`, `v2-alpha-tpuv5-lite` for `v5litepod-*`) |
 | `--tpu-name` | `fast-mia-tpu-<timestamp>` | TPU VM name (pass an existing name to reuse caches) |
 | `--vllm-tpu-spec` | `vllm-tpu` | Package spec passed to `uv run --with` on the TPU VM |
-| `--spot` | off | Provision a Spot TPU VM for lower cost (pair with `--delete-after`) |
+| `--spot` | off | Provision a Spot TPU VM for lower cost (Spot TPU VMs do not support `stop`; always pair with `--delete-after`) |
 | `--extra-args` | – | Additional CLI flags forwarded to `main.py` |
 | `--delete-after` | off | Delete the TPU VM after completion instead of stopping it |
 
@@ -173,7 +173,7 @@ This workflow:
 
 - **Use `bfloat16`**: Set `dtype: "bfloat16"` in the `model` block (native TPU MXU format; BitsAndBytes GPU quantization is not supported on TPU).
 - **Match `tensor_parallel_size` to chip count**: For `v6e-4` or `v5litepod-4`, set `tensor_parallel_size: 4` in your YAML `model` block; for `v6e-8` / `v5litepod-8`, set `tensor_parallel_size: 8`.
-- **Minimize XLA recompilation**: Keep `max_model_len` bounded (e.g., `512` or `1024`) and reuse TPU VMs (`--tpu-name`) so `XLA_PERSISTENT_CACHE_PATH` (`~/.cache/xla_compile_cache`) avoids recompiling XLA graphs across runs. When using `neighbour` on TPU, `NeighbourMethod` automatically pads tail minibatches to `batch_size` (`pad_to_batch_size: true`) so the auxiliary masked LM compiles only a single static batch shape.
+- **Minimize XLA recompilation**: Keep `max_model_len` bounded (e.g., `512` or `1024`) and reuse TPU VMs (`--tpu-name`) so `VLLM_XLA_CACHE_PATH` / `JAX_COMPILATION_CACHE_DIR` (used by `vllm-tpu`) and `XLA_PERSISTENT_CACHE_PATH` (used by `torch_xla`) (`~/.cache/xla_compile_cache`) avoid recompiling XLA graphs across runs. Under `torch_xla`, `NeighbourMethod` runs on XLA with automatic tail padding (`pad_to_batch_size: true`), whereas under the default JAX-based `vllm-tpu` runtime without `torch_xla`, the auxiliary masked LM runs batched on host CPU while vLLM scores neighbours on TPU.
 
 ## Retrieving Results
 

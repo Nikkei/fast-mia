@@ -1,6 +1,8 @@
 # Sample configuration optimized for Google Cloud TPU (v5e / v6e Trillium)
 # Run locally on a TPU VM:
-#   PJRT_DEVICE=TPU XLA_PERSISTENT_CACHE_PATH=$HOME/.cache/xla_compile_cache \
+#   PJRT_DEVICE=TPU VLLM_XLA_CACHE_PATH=$HOME/.cache/xla_compile_cache \
+#     JAX_COMPILATION_CACHE_DIR=$HOME/.cache/xla_compile_cache \
+#     XLA_PERSISTENT_CACHE_PATH=$HOME/.cache/xla_compile_cache \
 #     uv run --with 'vllm-tpu' python main.py --config config/tpu-sample.yaml --detailed-report
 # Or submit remotely via:
 #   ./gcp/submit_tpu_job.sh --config config/tpu-sample.yaml --bucket gs://your-bucket/fast-mia-results

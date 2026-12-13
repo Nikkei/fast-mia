@@ -74,8 +74,11 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-if [[ ! -f "$PROJECT_ROOT/$CONFIG" && ! -f "$CONFIG" ]]; then
-    echo "ERROR: Config file not found: $CONFIG" >&2
+GCS_BUCKET="${GCS_BUCKET%/}"
+CONFIG="${CONFIG#"$PROJECT_ROOT"/}"
+CONFIG="${CONFIG#./}"
+if [[ ! -f "$PROJECT_ROOT/$CONFIG" ]]; then
+    echo "ERROR: Config file not found under project root: $CONFIG" >&2
     exit 1
 fi
 
@@ -196,11 +199,7 @@ gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
 rm -f "$TMPTAR"
 
 # Transfer local data files if config references a local path
-CONFIG_LOCAL_PATH="$PROJECT_ROOT/$CONFIG"
-if [[ ! -f "$CONFIG_LOCAL_PATH" ]]; then
-    CONFIG_LOCAL_PATH="$CONFIG"
-fi
-DATA_PATH=$(grep 'data_path:' "$CONFIG_LOCAL_PATH" | head -1 | sed -E 's/.*data_path:[[:space:]]*["'\'']?([^"'\''#]*)["'\'']?.*/\1/' | xargs)
+DATA_PATH=$(grep 'data_path:' "$PROJECT_ROOT/$CONFIG" | head -1 | sed -E 's/.*data_path:[[:space:]]*["'\'']?([^"'\''#]*)["'\'']?.*/\1/' | xargs)
 if [[ -n "$DATA_PATH" && "$DATA_PATH" == ./* && -f "$PROJECT_ROOT/$DATA_PATH" ]]; then
     echo "Transferring data file: $DATA_PATH"
     # shellcheck disable=SC2086
@@ -228,11 +227,11 @@ fi
 # ── Step 4: Run the job ──────────────────────────────────
 echo ""
 echo "[4/5] Running fast-mia job on Cloud TPU..."
-# Run via nohup with PJRT_DEVICE=TPU and persistent XLA compilation cache
+# Run via nohup with PJRT_DEVICE=TPU and persistent XLA/JAX compilation cache
 # shellcheck disable=SC2086
 gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
     --zone="$ZONE" $PROJECT_FLAG \
-    --command="cd ~/fast-mia && rm -f job.done job.failed && export PATH=\$HOME/.local/bin:\$PATH && export PJRT_DEVICE=TPU && export XLA_PERSISTENT_CACHE_PATH=\$HOME/.cache/xla_compile_cache && nohup bash -c 'uv run --with \"$VLLM_TPU_SPEC\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
+    --command="cd ~/fast-mia && rm -f job.done job.failed && export PATH=\$HOME/.local/bin:\$PATH && export PJRT_DEVICE=TPU && export XLA_CACHE_DIR=\$HOME/.cache/xla_compile_cache && export VLLM_XLA_CACHE_PATH=\$XLA_CACHE_DIR && export JAX_COMPILATION_CACHE_DIR=\$XLA_CACHE_DIR && export XLA_PERSISTENT_CACHE_PATH=\$XLA_CACHE_DIR && nohup bash -c 'uv run --with \"$VLLM_TPU_SPEC\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
 
 echo "Waiting for TPU job to complete (polling every 30s; initial XLA compilation may take several minutes)..."
 while true; do
@@ -286,12 +285,16 @@ else
     echo ""
     echo "Stopping TPU VM $TPU_NAME..."
     # shellcheck disable=SC2086
-    gcloud compute tpus tpu-vm stop "$TPU_NAME" \
-        --zone="$ZONE" $PROJECT_FLAG \
-    || echo "WARNING: Could not stop TPU VM (note: Spot TPU VMs may only support delete)."
-    echo "TPU VM stopped. To reuse it, pass: --tpu-name $TPU_NAME --zone $ZONE"
-    echo "To delete it:"
-    echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet"
+    if gcloud compute tpus tpu-vm stop "$TPU_NAME" \
+        --zone="$ZONE" $PROJECT_FLAG; then
+        echo "TPU VM stopped. To reuse it, pass: --tpu-name $TPU_NAME --zone $ZONE"
+        echo "To delete it:"
+        echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet"
+    else
+        echo "WARNING: Could not stop TPU VM $TPU_NAME (Spot TPU VMs do not support stop and remain running until deleted)." >&2
+        echo "Delete it manually to avoid charges:" >&2
+        echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet" >&2
+    fi
 fi
 
 echo ""
