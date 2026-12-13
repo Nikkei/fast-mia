@@ -56,7 +56,7 @@ class NeighbourMethod(BaseMethod):
                   which enables padding automatically on XLA devices)
 
         Raises:
-            ValueError: If ``batch_size`` is less than 1
+            ValueError: If ``batch_size`` or ``pad_to_batch_size`` is invalid
         """
         super().__init__("neighbour", method_config)
         self.search_model_id = self.method_config.get(
@@ -66,13 +66,18 @@ class NeighbourMethod(BaseMethod):
         self.dropout = float(self.method_config.get("dropout", 0.7))
         self.top_k = int(self.method_config.get("top_k", 10))
         self.max_length = int(self.method_config.get("max_length", 512))
-        self.batch_size = int(self.method_config.get("batch_size", 32))
+        raw_batch_size = self.method_config.get("batch_size", 32)
+        if isinstance(raw_batch_size, bool):
+            raise ValueError("NeighbourMethod requires 'batch_size' >= 1.")
+        self.batch_size = int(raw_batch_size)
         if self.batch_size < 1:
             raise ValueError("NeighbourMethod requires 'batch_size' >= 1.")
         raw_pad = self.method_config.get("pad_to_batch_size")
-        self.pad_to_batch_size: bool | None = (
-            bool(raw_pad) if raw_pad is not None else None
-        )
+        if raw_pad is not None and not isinstance(raw_pad, bool):
+            raise ValueError(
+                "NeighbourMethod requires 'pad_to_batch_size' to be a boolean or None."
+            )
+        self.pad_to_batch_size: bool | None = raw_pad
 
     def process_output(self, output: RequestOutput) -> float:
         """Process model output and calculate mean log-likelihood
@@ -147,8 +152,11 @@ class NeighbourMethod(BaseMethod):
             return_tensors="pt",
         ).input_ids.to(device)
 
-        orig_dec = search_tokenizer.batch_decode(ids, skip_special_tokens=True)[0]
-        seq_len = int(ids.shape[1])
+        ids_list = [int(t) for t in ids[0].detach().cpu().tolist()]
+        orig_dec = search_tokenizer.batch_decode([ids_list], skip_special_tokens=True)[
+            0
+        ]
+        seq_len = len(ids_list)
         if seq_len <= 1:
             return orig_dec, []
 
@@ -187,11 +195,12 @@ class NeighbourMethod(BaseMethod):
                 pos_probs, effective_k, dim=-1
             )
 
-            target_tokens = [int(ids[0, pos].item()) for pos in chunk_positions]
-            orig_probs = [
-                float(pos_probs[row_idx, tok].item())
-                for row_idx, tok in enumerate(target_tokens)
-            ]
+            target_tokens = [ids_list[pos] for pos in chunk_positions]
+            orig_probs_batch = torch.stack(
+                [pos_probs[row_idx, tok] for row_idx, tok in enumerate(target_tokens)],
+                dim=0,
+            )
+            orig_probs = [float(p) for p in orig_probs_batch.detach().cpu().tolist()]
             top_probs_list = top_probs_batch.detach().cpu().tolist()
             top_cands_list = top_cands_batch.detach().cpu().tolist()
 
@@ -215,16 +224,11 @@ class NeighbourMethod(BaseMethod):
         # Keep the highest-scored swaps and decode all neighbours in one call.
         top_keys = nlargest(self.num_neighbours, replacements, key=replacements.get)
         if top_keys:
-            alt_rows = [
-                torch.cat(
-                    (ids[:, :i], ids.new_tensor([[cand]]), ids[:, i + 1 :]), dim=1
-                )
-                for i, cand in top_keys
+            alt_sequences = [
+                ids_list[:i] + [cand] + ids_list[i + 1 :] for i, cand in top_keys
             ]
             neighbours = list(
-                search_tokenizer.batch_decode(
-                    torch.cat(alt_rows, dim=0), skip_special_tokens=True
-                )
+                search_tokenizer.batch_decode(alt_sequences, skip_special_tokens=True)
             )
         else:
             neighbours = []

@@ -31,6 +31,12 @@ class TestNeighbourInit:
     def test_invalid_batch_size_raises(self):
         with pytest.raises(ValueError, match="batch_size"):
             NeighbourMethod({"batch_size": 0})
+        with pytest.raises(ValueError, match="batch_size"):
+            NeighbourMethod({"batch_size": True})
+
+    def test_invalid_pad_to_batch_size_raises(self):
+        with pytest.raises(ValueError, match="pad_to_batch_size"):
+            NeighbourMethod({"pad_to_batch_size": "false"})
 
     def test_should_pad_batch_auto_enables_for_xla(self):
         method = NeighbourMethod({})
@@ -86,7 +92,7 @@ class FakeTensor:
         return self.arr.tolist()
 
     def item(self):
-        return self.arr.item()
+        raise AssertionError("Scalar .item() host-device sync should not be called")
 
     def repeat(self, r0, r1, r2):
         import numpy as np
@@ -94,9 +100,7 @@ class FakeTensor:
         return FakeTensor(np.tile(self.arr, (r0, r1, r2)))
 
     def new_tensor(self, data):
-        import numpy as np
-
-        return FakeTensor(np.asarray(data, dtype=self.arr.dtype))
+        raise AssertionError("Device new_tensor allocation should not be called")
 
     def __getitem__(self, idx):
         res = self.arr[idx]
@@ -135,8 +139,9 @@ class TestBatchedGenerateNeighbours:
         search_tokenizer = mock.MagicMock()
         search_tokenizer.return_value = SimpleNamespace(input_ids=ids)
         search_tokenizer.batch_decode.side_effect = (
-            lambda tensor, skip_special_tokens=True: [
-                " ".join(str(tok) for tok in row[1:]) for row in tensor.tolist()
+            lambda seqs, skip_special_tokens=True: [
+                " ".join(str(tok) for tok in row[1:])
+                for row in (seqs.tolist() if hasattr(seqs, "tolist") else seqs)
             ]
         )
 
@@ -153,9 +158,6 @@ class TestBatchedGenerateNeighbours:
             vals = np.take_along_axis(tensor.arr, order, axis=dim)
             return FakeTensor(vals), FakeTensor(order)
 
-        def fake_cat(tensors, dim=0):
-            return FakeTensor(np.concatenate([t.arr for t in tensors], axis=dim))
-
         method = NeighbourMethod({"batch_size": 2, "num_neighbours": 3, "top_k": 2})
 
         with (
@@ -163,7 +165,6 @@ class TestBatchedGenerateNeighbours:
             mock.patch("src.methods.neighbour.torch.stack", side_effect=fake_stack),
             mock.patch("src.methods.neighbour.torch.softmax", side_effect=fake_softmax),
             mock.patch("src.methods.neighbour.torch.topk", side_effect=fake_topk),
-            mock.patch("src.methods.neighbour.torch.cat", side_effect=fake_cat),
         ):
             orig_dec, nbrs = method._generate_neighbours(
                 "dummy",
