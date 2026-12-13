@@ -14,6 +14,7 @@
 
 import copy
 import logging
+import math
 from typing import Any
 
 import numpy as np
@@ -42,7 +43,7 @@ class SURPMethod(BaseMethod):
         Args:
             method_config: Method configuration
                 - entropy_threshold: Absolute upper bound (epsilon_e) on position
-                  entropy (Eq. 2), >= 0.0 (default 5.0)
+                  entropy (Eq. 2), >= 0.0 (default 2.0)
                 - k: Percentage in (0.0, 100.0] between min and max log-prob
                   defining L^k (Eq. 3) (default 20.0)
                 - top_k: Minimum number of top prompt_logprobs requested from
@@ -52,7 +53,7 @@ class SURPMethod(BaseMethod):
             ValueError: If parameters are out of range
         """
         config = dict(method_config) if method_config is not None else {}
-        entropy_threshold = float(config.get("entropy_threshold", 5.0))
+        entropy_threshold = float(config.get("entropy_threshold", 2.0))
         k = float(config.get("k", 20.0))
         top_k = int(config.get("top_k", 20))
 
@@ -69,6 +70,21 @@ class SURPMethod(BaseMethod):
                 top_k,
                 top_k,
             )
+
+        max_topk_entropy = math.log(top_k + 2)
+        if entropy_threshold > max_topk_entropy:
+            logging.warning(
+                "SURPMethod 'entropy_threshold' (%.2f) exceeds the maximum top-%d "
+                "truncated entropy (~%.2f nats); all tokens will pass the entropy "
+                "filter unless 'top_k' (and 'model.max_logprobs') is increased.",
+                entropy_threshold,
+                top_k,
+                max_topk_entropy,
+            )
+
+        config["entropy_threshold"] = entropy_threshold
+        config["k"] = k
+        config["top_k"] = top_k
 
         super().__init__("surp", config)
         self.entropy_threshold = entropy_threshold

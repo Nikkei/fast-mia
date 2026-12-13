@@ -2,6 +2,8 @@
 # Run with:
 #   uv run --with 'vllm==0.29.0' python main.py --config config/benchmark_surp.yaml --detailed-report
 # Note: `top_k` (default 20) automatically upgrades `prompt_logprobs` when configured lower.
+# Single-bucket top-20 entropy is bounded above by ~ln(21) ~= 3.04 nats (`entropy_threshold < 3.0`
+# is required for active filtering unless `top_k` and `model.max_logprobs` are raised).
 # On T4 GPUs (no bfloat16), add `dtype: float16` under `model`.
 
 model:
@@ -35,11 +37,11 @@ methods:
       ratio: 0.2
   - type: "surp"
     params:
-      entropy_threshold: 5.0
-      k: 20.0
+      entropy_threshold: 2.0
+      k: 40.0
   - type: "surp"
     params:
-      entropy_threshold: 3.0
-      k: 40.0
+      entropy_threshold: 2.5
+      k: 80.0
 
 output_dir: "./results"

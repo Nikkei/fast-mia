@@ -38,7 +38,7 @@ class TestSURPInit:
     def test_defaults(self):
         method = SURPMethod()
         assert method.method_name == "surp"
-        assert method.entropy_threshold == 5.0
+        assert method.entropy_threshold == 2.0
         assert method.k == 20.0
         assert method.top_k == 20
 
@@ -60,6 +60,12 @@ class TestSURPInit:
             method = SURPMethod({"top_k": 50})
         assert method.top_k == 50
         assert "exceeds vLLM's default max_logprobs=20" in caplog.text
+
+    def test_entropy_threshold_above_topk_ceiling_logs_warning(self, caplog):
+        with caplog.at_level("WARNING"):
+            method = SURPMethod({"entropy_threshold": 5.0, "top_k": 20})
+        assert method.entropy_threshold == 5.0
+        assert "exceeds the maximum top-20 truncated entropy" in caplog.text
 
 
 class TestSURPScoring:
@@ -101,7 +107,7 @@ class TestSURPScoring:
             {1: -4.0, 2: -0.02},
         ]
         out = make_topk_output([0, 1, 1, 1, 1], low_ent)
-        method = SURPMethod({"entropy_threshold": 5.0, "k": 50.0})
+        method = SURPMethod({"entropy_threshold": 2.5, "k": 50.0})
         assert method.process_output(out) == pytest.approx(-4.0)
 
     def test_run_upgrades_prompt_logprobs_when_below_top_k(self):
