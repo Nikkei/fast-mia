@@ -74,6 +74,15 @@ if [[ ! -f "$CONFIG" ]]; then
     exit 1
 fi
 
+# Disable FlashInfer's JIT-compiled sampler by default because the GCE Deep
+# Learning VM image ships system CUDA 12.9 (/usr/local/cuda) while vLLM's PyPI
+# wheels install CUDA 13 runtime headers, causing nvcc JIT builds to fail.
+FLASHINFER_SAMPLER="${VLLM_USE_FLASHINFER_SAMPLER:-0}"
+if [[ "$FLASHINFER_SAMPLER" != "0" && "$FLASHINFER_SAMPLER" != "1" ]]; then
+    echo "ERROR: VLLM_USE_FLASHINFER_SAMPLER must be 0 or 1 (got '$FLASHINFER_SAMPLER')" >&2
+    exit 1
+fi
+
 PROJECT_FLAG=""
 if [[ -n "$PROJECT" ]]; then
     PROJECT_FLAG="--project=$PROJECT"
@@ -223,7 +232,7 @@ echo "[4/5] Running fast-mia job..."
 # shellcheck disable=SC2086
 gcloud compute ssh "$INSTANCE_NAME" \
     --zone="$ZONE" $PROJECT_FLAG \
-    --command="cd ~/fast-mia && rm -f job.done job.failed && export PATH=\$HOME/.local/bin:\$PATH && nohup bash -c 'uv run --with \"vllm==0.29.0\" --with \"vllm-bnb-plugin==0.0.3\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
+    --command="cd ~/fast-mia && rm -f job.done job.failed && export PATH=\$HOME/.local/bin:\$PATH VLLM_USE_FLASHINFER_SAMPLER=${FLASHINFER_SAMPLER} && nohup bash -c 'uv run --with \"vllm==0.29.0\" --with \"vllm-bnb-plugin==0.0.3\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
 
 # Poll until the job finishes
 echo "Waiting for job to complete (polling every 30s)..."
