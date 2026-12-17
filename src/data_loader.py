@@ -12,12 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 import logging
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from datasets import load_dataset
+from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 
 
 class DataLoader:
@@ -284,11 +287,47 @@ class DataLoader:
         logging.info(
             f"Loading Mimir dataset (dataset_name={dataset_name}, domain={domain}, ngram={ngram})..."
         )
-        dataset = load_dataset(
-            dataset_name, domain, split=ngram, token=token, trust_remote_code=True
+        # datasets>=4.0 removed support for remote dataset builder scripts
+        # (mimir.py / trust_remote_code=True). Download the member/non-member
+        # JSONL files directly from the Hub and pair them identically to
+        # MimirDataset._generate_examples (zip over train and test splits).
+        parent_dir = (
+            "cache_100_200_10000_512"
+            if domain == "full_pile"
+            else "cache_100_200_1000_512"
         )
-        member_texts = dataset["member"]
-        nonmember_texts = dataset["nonmember"]
+        suffix = f"_{ngram}" if ngram != "none" else ""
+        member_filename = f"{parent_dir}/train/{domain}{suffix}.jsonl"
+        nonmember_filename = f"{parent_dir}/test/{domain}{suffix}.jsonl"
+
+        try:
+            member_path = Path(
+                hf_hub_download(
+                    repo_id=dataset_name,
+                    filename=member_filename,
+                    repo_type="dataset",
+                    token=token,
+                )
+            )
+            nonmember_path = Path(
+                hf_hub_download(
+                    repo_id=dataset_name,
+                    filename=nonmember_filename,
+                    repo_type="dataset",
+                    token=token,
+                )
+            )
+        except EntryNotFoundError as exc:
+            raise ValueError(
+                f"Mimir split '{ngram}' is not available for domain '{domain}' "
+                f"in dataset '{dataset_name}'."
+            ) from exc
+
+        raw_members = DataLoader._read_mimir_jsonl(member_path)
+        raw_nonmembers = DataLoader._read_mimir_jsonl(nonmember_path)
+        pair_count = min(len(raw_members), len(raw_nonmembers))
+        member_texts = raw_members[:pair_count]
+        nonmember_texts = raw_nonmembers[:pair_count]
         df = pd.DataFrame(
             {
                 "input": member_texts + nonmember_texts,
@@ -303,6 +342,23 @@ class DataLoader:
         loader.label_column = "label"
 
         return loader
+
+    @staticmethod
+    def _read_mimir_jsonl(file_path: Path) -> list[str]:
+        """Read a Mimir JSONL split file containing one JSON string per line."""
+        texts: list[str] = []
+        with file_path.open(encoding="utf-8") as f:
+            for line_no, line in enumerate(f, start=1):
+                if not line.strip():
+                    continue
+                item = json.loads(line)
+                if not isinstance(item, str):
+                    raise ValueError(
+                        f"Expected JSON string at line {line_no} of '{file_path}', "
+                        f"got {type(item).__name__}."
+                    )
+                texts.append(item)
+        return texts
 
     def _validate_file_extension(self, data_path: Path) -> None:
         """Validate file extension

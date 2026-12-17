@@ -146,15 +146,16 @@ class TestDataLoaderIntegration:
             # Verify labels remain unchanged
             assert labels == [1, 0, 1, 0]
 
-    @mock.patch("src.data_loader.load_dataset")
-    def test_mimir_integration(self, mock_load_dataset):
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_mimir_integration(self, mock_hf_hub_download, tmp_path: Path):
         """Integration test for Mimir dataset"""
-        # Create mock dataset
-        mock_dataset = {
-            "member": ["This is a member text sample."],
-            "nonmember": ["This is a nonmember text sample."]
-        }
-        mock_load_dataset.return_value = mock_dataset
+        member_file = tmp_path / "member.jsonl"
+        nonmember_file = tmp_path / "nonmember.jsonl"
+        member_file.write_text('"This is a member text sample."\n', encoding="utf-8")
+        nonmember_file.write_text(
+            '"This is a nonmember text sample."\n', encoding="utf-8"
+        )
+        mock_hf_hub_download.side_effect = [str(member_file), str(nonmember_file)]
 
         # Load Mimir dataset
         data_path = "iamgroot42/mimir_pc_702"
@@ -170,10 +171,21 @@ class TestDataLoaderIntegration:
         assert labels[0] == 1  # member
         assert labels[1] == 0  # nonmember
 
-        # Verify correct parameters were called
-        mock_load_dataset.assert_called_once_with(
-            "iamgroot42/mimir", "pile_cc", split="ngram_7_0.2", token=token, trust_remote_code=True
-        )
+        # Verify correct Hub files were downloaded
+        assert mock_hf_hub_download.call_args_list == [
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_1000_512/train/pile_cc_ngram_7_0.2.jsonl",
+                repo_type="dataset",
+                token=token,
+            ),
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_1000_512/test/pile_cc_ngram_7_0.2.jsonl",
+                repo_type="dataset",
+                token=token,
+            ),
+        ]
 
     def test_mimir_invalid_path_format(self):
         """Test Mimir dataset with invalid path format"""
