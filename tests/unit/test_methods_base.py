@@ -165,8 +165,9 @@ class TestCleanupModel:
         destroy.assert_called_once()
         sync_cache.assert_called_once()
 
-    def test_cleanup_model_tolerates_destroy_parallel_exception(self):
+    def test_cleanup_model_tolerates_destroy_parallel_exception(self, caplog):
         with (
+            caplog.at_level("WARNING"),
             mock.patch(
                 "src.methods.base.destroy_model_parallel",
                 side_effect=RuntimeError("no parallel group"),
@@ -177,3 +178,5 @@ class TestCleanupModel:
         ):
             LossMethod.cleanup_model(mock.MagicMock())
         sync_cache.assert_called_once()
+        assert "destroy_model_parallel() failed during model cleanup" in caplog.text
+        assert "no parallel group" in caplog.text

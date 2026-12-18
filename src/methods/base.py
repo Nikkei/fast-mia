@@ -281,7 +281,11 @@ class BaseMethod(ABC):
         try:
             destroy_model_parallel()
         except Exception as exc:
-            logging.debug(f"destroy_model_parallel skipped during cleanup: {exc}")
+            logging.warning(
+                "destroy_model_parallel() failed during model cleanup "
+                "(subsequent model loads may fail with OOM): %s",
+                exc,
+            )
         del model
         backend = synchronize_and_empty_cache()
         logging.info(f"Released {backend.upper()} memory for model.")
