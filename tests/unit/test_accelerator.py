@@ -120,3 +120,20 @@ class TestAcceleratorDetection:
             assert backend == "cuda"
             fake_cuda.synchronize.assert_called_once()
             fake_cuda.empty_cache.assert_called_once()
+
+    def test_hook_failures_are_logged_as_warnings(self, caplog):
+        fake_cuda = SimpleNamespace(
+            is_available=lambda: True,
+            synchronize=mock.MagicMock(side_effect=RuntimeError("sync boom")),
+            empty_cache=mock.MagicMock(side_effect=RuntimeError("empty boom")),
+            manual_seed_all=mock.MagicMock(side_effect=RuntimeError("seed boom")),
+        )
+        with (
+            caplog.at_level("WARNING"),
+            mock.patch.object(accelerator.torch, "cuda", fake_cuda, create=True),
+        ):
+            accelerator.synchronize_and_empty_cache()
+            accelerator.seed_accelerator(7)
+        assert "torch.cuda.synchronize() failed during cache cleanup" in caplog.text
+        assert "torch.cuda.empty_cache() failed during cache cleanup" in caplog.text
+        assert "torch.cuda.manual_seed_all() failed" in caplog.text

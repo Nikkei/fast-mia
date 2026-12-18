@@ -29,7 +29,10 @@ def _load_xla_model() -> ModuleType | None:
     """Import ``torch_xla.core.xla_model`` lazily when available."""
     try:
         return importlib.import_module("torch_xla.core.xla_model")
-    except Exception:
+    except ModuleNotFoundError:
+        return None
+    except Exception as exc:
+        logging.debug("Failed to import torch_xla.core.xla_model: %s", exc)
         return None
 
 
@@ -43,7 +46,8 @@ def is_cuda_available() -> bool:
         return False
     try:
         return is_avail_fn() is True
-    except Exception:
+    except Exception as exc:
+        logging.debug("torch.cuda.is_available() failed: %s", exc)
         return False
 
 
@@ -57,8 +61,8 @@ def is_tpu_available() -> bool:
                 devices = get_supported("TPU")
                 if isinstance(devices, list | tuple) and len(devices) > 0:
                     return True
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.debug("Failed to query XLA TPU devices: %s", exc)
 
     if os.environ.get("PJRT_DEVICE", "").upper() == "TPU":
         return True
@@ -95,8 +99,10 @@ def get_torch_device() -> torch.device:
         if xm is not None and callable(getattr(xm, "xla_device", None)):
             try:
                 return xm.xla_device()
-            except Exception:
-                logging.debug("Falling back to CPU device after xm.xla_device error.")
+            except Exception as exc:
+                logging.warning(
+                    "Falling back to CPU device after xm.xla_device() error: %s", exc
+                )
     return torch.device("cpu")
 
 
@@ -115,14 +121,18 @@ def synchronize_and_empty_cache() -> str:
         if callable(sync_fn):
             try:
                 sync_fn()
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.warning(
+                    "torch.cuda.synchronize() failed during cache cleanup: %s", exc
+                )
         empty_fn = getattr(cuda_mod, "empty_cache", None)
         if callable(empty_fn):
             try:
                 empty_fn()
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.warning(
+                    "torch.cuda.empty_cache() failed during cache cleanup: %s", exc
+                )
     elif backend == "tpu":
         xm = _load_xla_model()
         if xm is not None:
@@ -131,8 +141,12 @@ def synchronize_and_empty_cache() -> str:
                 if callable(hook):
                     try:
                         hook()
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logging.warning(
+                            "torch_xla.%s() failed during cache cleanup: %s",
+                            hook_name,
+                            exc,
+                        )
 
     return backend
 
@@ -148,13 +162,13 @@ def seed_accelerator(seed: int) -> None:
         if callable(seed_all_fn):
             try:
                 seed_all_fn(seed)
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.warning("torch.cuda.manual_seed_all() failed: %s", exc)
     elif is_tpu_available():
         xm = _load_xla_model()
         set_rng_fn = getattr(xm, "set_rng_state", None) if xm is not None else None
         if callable(set_rng_fn):
             try:
                 set_rng_fn(seed)
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.warning("torch_xla.set_rng_state() failed: %s", exc)
