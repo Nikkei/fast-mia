@@ -19,11 +19,13 @@ from typing import Any
 from .aeca import AECAMethod
 from .base import BaseMethod
 from .blind import BlindMethod
+from .camia import CAMIAMethod
 from .conrecall import CONReCaLLMethod
 from .dcpdd import DCPDDMethod
 from .loss import LossMethod
 from .lower import LowerMethod
 from .mink import MinKMethod
+from .minkpp import MinKPPMethod
 from .neighbour import NeighbourMethod
 from .pac import PACMethod
 from .recall import ReCaLLMethod
@@ -37,6 +39,7 @@ METHOD_BUILDERS = {
     "lower": LowerMethod,
     "zlib": ZlibMethod,
     "mink": MinKMethod,
+    "minkpp": MinKPPMethod,
     "pac": PACMethod,
     "recall": ReCaLLMethod,
     "conrecall": CONReCaLLMethod,
@@ -46,6 +49,7 @@ METHOD_BUILDERS = {
     "neighbour": NeighbourMethod,
     "aeca": AECAMethod,
     "blind": BlindMethod,
+    "camia": CAMIAMethod,
     "surp": SURPMethod,
 }
 

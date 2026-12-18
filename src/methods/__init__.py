@@ -15,12 +15,14 @@
 from .aeca import AECAMethod
 from .base import BaseMethod
 from .blind import BlindMethod
+from .camia import CAMIAMethod
 from .conrecall import CONReCaLLMethod
 from .dcpdd import DCPDDMethod
 from .factory import MethodFactory
 from .loss import LossMethod
 from .lower import LowerMethod
 from .mink import MinKMethod
+from .minkpp import MinKPPMethod
 from .neighbour import NeighbourMethod
 from .pac import PACMethod
 from .recall import ReCaLLMethod
@@ -34,6 +36,7 @@ __all__ = [
     "LossMethod",
     "ZlibMethod",
     "MinKMethod",
+    "MinKPPMethod",
     "MethodFactory",
     "ReCaLLMethod",
     "LowerMethod",
@@ -45,5 +48,6 @@ __all__ = [
     "NeighbourMethod",
     "AECAMethod",
     "BlindMethod",
+    "CAMIAMethod",
     "SURPMethod",
 ]

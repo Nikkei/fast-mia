@@ -2,11 +2,13 @@ import pytest
 from src.methods.factory import MethodFactory
 from src.methods.aeca import AECAMethod
 from src.methods.blind import BlindMethod
+from src.methods.camia import CAMIAMethod
 from src.methods.conrecall import CONReCaLLMethod
 from src.methods.dcpdd import DCPDDMethod
 from src.methods.loss import LossMethod
 from src.methods.lower import LowerMethod
 from src.methods.mink import MinKMethod
+from src.methods.minkpp import MinKPPMethod
 from src.methods.neighbour import NeighbourMethod
 from src.methods.pac import PACMethod
 from src.methods.recall import ReCaLLMethod
@@ -21,6 +23,7 @@ class TestMethodFactory:
         ("lower", LowerMethod, {}),
         ("zlib", ZlibMethod, {}),
         ("mink", MinKMethod, {"ratio": 0.1}),
+        ("minkpp", MinKPPMethod, {"ratio": 0.2, "top_k": 10}),
         ("pac", PACMethod, {"alpha": 0.2, "N": 3}),
         ("recall", ReCaLLMethod, {"num_shots": 5}),
         ("samia", SaMIAMethod, {"num_samples": 3}),
@@ -30,6 +33,7 @@ class TestMethodFactory:
         ("neighbour", NeighbourMethod, {}),
         ("aeca", AECAMethod, {}),
         ("blind", BlindMethod, {"features": "tfidf"}),
+        ("camia", CAMIAMethod, {}),
         ("surp", SURPMethod, {"entropy_threshold": 2.0, "k": 40.0}),
     ])
     def test_create_method(self, type_, cls, params):
