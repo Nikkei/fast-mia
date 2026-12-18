@@ -57,8 +57,9 @@ class TestAcceleratorDetection:
             dev = accelerator.get_torch_device()
             assert dev.type == "xla"
 
-            backend = accelerator.synchronize_and_empty_cache()
+            backend, device_cache_cleared = accelerator.synchronize_and_empty_cache()
             assert backend == "tpu"
+            assert device_cache_cleared is True
             fake_xm.mark_step.assert_called_once()
             fake_xm.wait_device_ops.assert_called_once()
 
@@ -91,6 +92,9 @@ class TestAcceleratorDetection:
             assert accelerator.is_tpu_available() is True
             assert accelerator.get_accelerator_type() == "tpu"
             assert accelerator.get_torch_device().type == "cpu"
+            backend, device_cache_cleared = accelerator.synchronize_and_empty_cache()
+            assert backend == "tpu"
+            assert device_cache_cleared is False
 
     def test_detects_tpu_via_libtpu_and_device_node(self):
         env = {k: v for k, v in os.environ.items() if k != "PJRT_DEVICE"}
@@ -116,8 +120,9 @@ class TestAcceleratorDetection:
             empty_cache=mock.MagicMock(),
         )
         with mock.patch.object(accelerator.torch, "cuda", fake_cuda, create=True):
-            backend = accelerator.synchronize_and_empty_cache()
+            backend, device_cache_cleared = accelerator.synchronize_and_empty_cache()
             assert backend == "cuda"
+            assert device_cache_cleared is True
             fake_cuda.synchronize.assert_called_once()
             fake_cuda.empty_cache.assert_called_once()
 
@@ -132,8 +137,10 @@ class TestAcceleratorDetection:
             caplog.at_level("WARNING"),
             mock.patch.object(accelerator.torch, "cuda", fake_cuda, create=True),
         ):
-            accelerator.synchronize_and_empty_cache()
+            backend, device_cache_cleared = accelerator.synchronize_and_empty_cache()
             accelerator.seed_accelerator(7)
+        assert backend == "cuda"
+        assert device_cache_cleared is False
         assert "torch.cuda.synchronize() failed during cache cleanup" in caplog.text
         assert "torch.cuda.empty_cache() failed during cache cleanup" in caplog.text
         assert "torch.cuda.manual_seed_all() failed" in caplog.text

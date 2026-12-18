@@ -106,14 +106,19 @@ def get_torch_device() -> torch.device:
     return torch.device("cpu")
 
 
-def synchronize_and_empty_cache() -> str:
+def synchronize_and_empty_cache() -> tuple[str, bool]:
     """Flush pending accelerator work and release cached device memory.
 
     Returns:
-        Detected accelerator backend name ('cuda', 'tpu', or 'cpu')
+        Tuple of ``(backend, device_cache_cleared)`` where ``backend`` is
+        ``'cuda'``, ``'tpu'``, or ``'cpu'`` and ``device_cache_cleared`` is
+        True only when a backend-specific synchronization or cache-release
+        hook actually executed (False for CPU or JAX-only TPU runtimes
+        without ``torch_xla``).
     """
     gc.collect()
     backend = get_accelerator_type()
+    device_cache_cleared = False
 
     if backend == "cuda":
         cuda_mod = getattr(torch, "cuda", None)
@@ -121,6 +126,7 @@ def synchronize_and_empty_cache() -> str:
         if callable(sync_fn):
             try:
                 sync_fn()
+                device_cache_cleared = True
             except Exception as exc:
                 logging.warning(
                     "torch.cuda.synchronize() failed during cache cleanup: %s", exc
@@ -129,6 +135,7 @@ def synchronize_and_empty_cache() -> str:
         if callable(empty_fn):
             try:
                 empty_fn()
+                device_cache_cleared = True
             except Exception as exc:
                 logging.warning(
                     "torch.cuda.empty_cache() failed during cache cleanup: %s", exc
@@ -141,6 +148,7 @@ def synchronize_and_empty_cache() -> str:
                 if callable(hook):
                     try:
                         hook()
+                        device_cache_cleared = True
                     except Exception as exc:
                         logging.warning(
                             "torch_xla.%s() failed during cache cleanup: %s",
@@ -148,7 +156,7 @@ def synchronize_and_empty_cache() -> str:
                             exc,
                         )
 
-    return backend
+    return backend, device_cache_cleared
 
 
 def seed_accelerator(seed: int) -> None:

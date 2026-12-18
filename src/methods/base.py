@@ -287,8 +287,18 @@ class BaseMethod(ABC):
                 exc,
             )
         del model
-        backend = synchronize_and_empty_cache()
-        logging.info(f"Released {backend.upper()} memory for model.")
+        backend, device_cache_cleared = synchronize_and_empty_cache()
+        if device_cache_cleared:
+            logging.info(f"Released {backend.upper()} memory for model.")
+        elif backend == "tpu":
+            logging.info(
+                "Ran Python garbage collection for model cleanup "
+                "(no torch_xla TPU cache hook active)."
+            )
+        else:
+            logging.info(
+                f"Ran Python garbage collection for model cleanup (backend={backend.upper()})."
+            )
 
     def run(
         self,
