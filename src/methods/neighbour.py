@@ -51,9 +51,11 @@ class NeighbourMethod(BaseMethod):
                 - max_length: Maximum token length for masked LM
                 - batch_size: Number of masked positions evaluated per forward
                   pass (default 32)
-                - pad_to_batch_size: Pad final minibatch to ``batch_size`` so
-                  XLA/TPU avoids tail-shape graph recompilation (default None,
-                  which enables padding automatically on XLA devices)
+                - pad_to_batch_size: Pad each text's final minibatch to
+                  ``batch_size`` so ``torch_xla`` avoids an extra recompilation
+                  for the trailing batch size (sequence length still varies per
+                  text; default None, which enables padding automatically on
+                  ``xla`` devices)
 
         Raises:
             ValueError: If ``batch_size`` or ``pad_to_batch_size`` is invalid
@@ -128,8 +130,10 @@ class NeighbourMethod(BaseMethod):
         Faithful port of attack.py's ``generate_neighbours_alt`` with batched
         masked-position evaluation: instead of issuing ``seq_len - 1`` separate
         batch-size-1 forward passes, masked positions are evaluated in
-        minibatches of ``self.batch_size`` (optionally padded to fixed shape on
-        XLA/TPU to prevent tail graph recompilation).
+        minibatches of ``self.batch_size`` (optionally padding each text's final
+        minibatch to ``self.batch_size`` on ``torch_xla`` devices to avoid
+        recompilation for the trailing batch dimension; sequence length still
+        varies across texts).
 
         Args:
             text: Original text
