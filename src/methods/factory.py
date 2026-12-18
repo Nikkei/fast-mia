@@ -31,6 +31,7 @@ from .pac import PACMethod
 from .recall import ReCaLLMethod
 from .ref import RefMethod
 from .samia import SaMIAMethod
+from .surp import SURPMethod
 from .zlib import ZlibMethod
 
 METHOD_BUILDERS = {
@@ -49,6 +50,7 @@ METHOD_BUILDERS = {
     "aeca": AECAMethod,
     "blind": BlindMethod,
     "camia": CAMIAMethod,
+    "surp": SURPMethod,
 }
 
 _SCALAR_TYPES = (str, int, float, bool)
