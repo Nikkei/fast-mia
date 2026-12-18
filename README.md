@@ -37,6 +37,7 @@ The identifier is the name used in this framework's configuration.
 || **Ref** (`ref`) | Uses the difference in loss between the target model and a reference model |
 || **Blind** (`blind`) | Dataset-shift diagnostic (not a model attack) (https://github.com/ethz-spylab/Blind-MIA) |
 | Token distribution | **Min-K% Prob** (`mink`) | https://github.com/swj0419/detect-pretrain-code |
+|| **Min-K%++** (`minkpp`) | https://github.com/zjysteven/mink-plus-plus |
 || **DC-PDD** (`dcpdd`) | https://github.com/zhang-wei-chao/DC-PDD |
 || **AECA** (`aeca`) | https://github.com/kecy03/AECA |
 || **CAMIA** (`camia`) | Context-aware token loss sequence dynamics (https://arxiv.org/abs/2409.13745) |
