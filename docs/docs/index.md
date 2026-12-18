@@ -60,6 +60,7 @@ Fast-MIA supports the following MIA methods:
 | | **Min-K%++** (`minkpp`) | https://github.com/zjysteven/mink-plus-plus |
 | | **DC-PDD** (`dcpdd`) | https://github.com/zhang-wei-chao/DC-PDD |
 | | **AECA** (`aeca`) | https://github.com/kecy03/AECA |
+| | **CAMIA** (`camia`) | Context-aware token loss sequence dynamics (https://arxiv.org/abs/2409.13745) |
 | Text alternation | **Lowercase** (`lower`) | Uses the ratio of loss after lowercasing the text |
 | | **Neighbour** (`neighbour`) | https://github.com/justusmattern27/neighbour-mia |
 | | **PAC** (`pac`) | https://github.com/yyy01/PAC |
