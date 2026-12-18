@@ -71,17 +71,6 @@ class SURPMethod(BaseMethod):
                 top_k,
             )
 
-        max_topk_entropy = math.log(top_k + 2)
-        if entropy_threshold > max_topk_entropy:
-            logging.warning(
-                "SURPMethod 'entropy_threshold' (%.2f) exceeds the maximum top-%d "
-                "truncated entropy (~%.2f nats); all tokens will pass the entropy "
-                "filter unless 'top_k' (and 'model.max_logprobs') is increased.",
-                entropy_threshold,
-                top_k,
-                max_topk_entropy,
-            )
-
         config["entropy_threshold"] = entropy_threshold
         config["k"] = k
         config["top_k"] = top_k
@@ -108,8 +97,18 @@ class SURPMethod(BaseMethod):
         return cloned
 
     @staticmethod
-    def _topk_shannon_entropy(prompt_logprob: dict[int, Any]) -> float:
-        """Estimate position Shannon entropy from top-K prompt logprob entries."""
+    def _topk_shannon_entropy(
+        prompt_logprob: dict[int, Any], top_k: int | None = None
+    ) -> float:
+        """Compute a rank-constrained lower bound on Shannon entropy from top-K logprobs.
+
+        Every unobserved vocabulary token has probability at most ``p_K`` (the
+        K-th largest observed probability). Grouping the remaining probability
+        mass ``R = 1 - sum(p_obs)`` therefore yields the lower bound
+        ``-R * ln(min(R, p_K))``, which is never smaller than the naive
+        single-bucket bound ``-R * ln(R)`` and avoids collapsing toward 0 on
+        flat/high-uncertainty distributions.
+        """
         cand_log_probs = np.asarray(
             [entry.logprob for entry in prompt_logprob.values()], dtype=np.float64
         )
@@ -125,7 +124,15 @@ class SURPMethod(BaseMethod):
         entropy = float(-np.sum(probs * cand_log_probs))
         residual = 1.0 - prob_sum
         if residual > 1e-12:
-            entropy -= float(residual * np.log(residual))
+            # When the actual prompt token falls outside top-K, vLLM includes it
+            # as a (K + 1)-th entry whose probability may be far below p_K. Use
+            # the K-th largest probability so the rank bound remains valid.
+            if top_k is not None and probs.size > top_k:
+                p_k = float(np.sort(probs)[-top_k])
+            else:
+                p_k = float(np.min(probs))
+            tail_prob_cap = min(residual, p_k)
+            entropy -= residual * math.log(max(tail_prob_cap, 1e-12))
         return max(0.0, entropy)
 
     def _extract_log_probs_and_entropies(
@@ -141,7 +148,9 @@ class SURPMethod(BaseMethod):
             if prompt_logprob is None:
                 continue
             token_log_probs.append(prompt_logprob[token_id].logprob)
-            topk_entropies.append(self._topk_shannon_entropy(prompt_logprob))
+            topk_entropies.append(
+                self._topk_shannon_entropy(prompt_logprob, top_k=self.top_k)
+            )
 
         return (
             np.asarray(token_log_probs, dtype=np.float64),

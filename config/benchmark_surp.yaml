@@ -1,9 +1,8 @@
 # Benchmark configuration for SURP (Surprising Token Selection, arXiv:2407.21248)
 # Run with:
 #   uv run --with 'vllm==0.29.0' python main.py --config config/benchmark_surp.yaml --detailed-report
-# Note: `top_k` (default 20) automatically upgrades `prompt_logprobs` when configured lower.
-# Single-bucket top-20 entropy is bounded above by ~ln(21) ~= 3.04 nats (`entropy_threshold < 3.0`
-# is required for active filtering unless `top_k` and `model.max_logprobs` are raised).
+# Note: `top_k` (default 20) automatically upgrades `prompt_logprobs` when configured lower
+# and estimates tail entropy via the rank-constrained lower bound `-R * ln(min(R, p_K))`.
 # On T4 GPUs (no bfloat16), add `dtype: float16` under `model`.
 
 model:
