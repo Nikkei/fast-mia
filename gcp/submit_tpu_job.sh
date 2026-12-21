@@ -10,7 +10,7 @@
 #     [--accelerator-type v6e-1] \
 #     [--runtime-version v2-alpha-tpuv6e] \
 #     [--tpu-name fast-mia-tpu] \
-#     [--vllm-tpu-spec "vllm-tpu"] \
+#     [--vllm-tpu-spec "vllm-tpu==0.35.0"] \
 #     [--spot] \
 #     [--extra-args "--seed 42 --detailed-report"] \
 #     [--delete-after]
@@ -34,7 +34,7 @@ ZONE="us-central1-b"
 ACCELERATOR_TYPE="v6e-1"
 RUNTIME_VERSION=""
 TPU_NAME="fast-mia-tpu-$(date +%Y%m%d-%H%M%S)"
-VLLM_TPU_SPEC="vllm-tpu"
+VLLM_TPU_SPEC="vllm-tpu==0.35.0"
 SPOT=false
 EXTRA_ARGS=""
 DELETE_AFTER=false

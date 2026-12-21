@@ -150,8 +150,8 @@ This workflow:
 1. Creates (or restarts) a Cloud TPU VM via `gcloud compute tpus tpu-vm`
 2. Transfers the repository and any referenced local dataset file
 3. Installs `uv`, project dependencies, and initializes `~/.cache/xla_compile_cache` via `gcp/setup_tpu_instance.sh`
-4. Runs `main.py` under `PJRT_DEVICE=TPU` with `--with 'vllm-tpu'` and persistent XLA/JAX compilation cache variables (`VLLM_XLA_CACHE_PATH`, `JAX_COMPILATION_CACHE_DIR`, and `XLA_PERSISTENT_CACHE_PATH`)
-5. Uploads `results/` to GCS and stops (or deletes) the TPU VM
+4. Runs `main.py` under `PJRT_DEVICE=TPU` with `--with 'vllm-tpu==0.35.0'` and persistent XLA/JAX compilation cache variables (`VLLM_XLA_CACHE_PATH`, `JAX_COMPILATION_CACHE_DIR`, and `XLA_PERSISTENT_CACHE_PATH`)
+5. Uploads the new run directory under `results/` to GCS and stops (or deletes) the TPU VM
 
 ### TPU CLI Options (`gcp/submit_tpu_job.sh`)
 
@@ -164,8 +164,8 @@ This workflow:
 | `--accelerator-type` | `v6e-1` | Single-host TPU topology (`v6e-1`, `v6e-4`, `v6e-8`, `v5litepod-1`, `v5litepod-4`, `v5litepod-8`) |
 | `--runtime-version` | Auto-inferred | TPU VM software version (`v2-alpha-tpuv6e` for `v6e-*`, `v2-alpha-tpuv5-lite` for `v5litepod-*`) |
 | `--tpu-name` | `fast-mia-tpu-<timestamp>` | TPU VM name (pass an existing name to reuse caches) |
-| `--vllm-tpu-spec` | `vllm-tpu` | Package spec passed to `uv run --with` on the TPU VM |
-| `--spot` | off | Provision a Spot TPU VM for lower cost (Spot TPU VMs do not support `stop`; always pair with `--delete-after`) |
+| `--vllm-tpu-spec` | `vllm-tpu==0.35.0` | Package spec passed to `uv run --with` on the TPU VM |
+| `--spot` | off | Provision a Spot TPU VM for lower cost (Spot TPU VMs do not support `stop`; requires `--delete-after`) |
 | `--extra-args` | – | Additional CLI flags forwarded to `main.py` |
 | `--delete-after` | off | Delete the TPU VM after completion instead of stopping it |
 
