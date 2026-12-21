@@ -281,7 +281,7 @@ echo "[4/5] Running fast-mia job on Cloud TPU..."
 # shellcheck disable=SC2086
 gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
     --zone="$ZONE" $PROJECT_FLAG \
-    --command="cd ~/fast-mia && rm -f job.done job.failed && export PATH=\$HOME/.local/bin:\$PATH && export PJRT_DEVICE=TPU && export XLA_CACHE_DIR=\$HOME/.cache/xla_compile_cache && export VLLM_XLA_CACHE_PATH=\$XLA_CACHE_DIR && export JAX_COMPILATION_CACHE_DIR=\$XLA_CACHE_DIR && export XLA_PERSISTENT_CACHE_PATH=\$XLA_CACHE_DIR && nohup bash -c 'uv run --with \"$VLLM_TPU_SPEC\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
+    --command="cd ~/fast-mia && rm -f job.done job.failed results_before.txt && mkdir -p results && find results -mindepth 1 -maxdepth 1 -exec basename {} \; | sort > results_before.txt && export PATH=\$HOME/.local/bin:\$PATH && export PJRT_DEVICE=TPU && export XLA_CACHE_DIR=\$HOME/.cache/xla_compile_cache && export VLLM_XLA_CACHE_PATH=\$XLA_CACHE_DIR && export JAX_COMPILATION_CACHE_DIR=\$XLA_CACHE_DIR && export XLA_PERSISTENT_CACHE_PATH=\$XLA_CACHE_DIR && nohup bash -c 'uv run --with \"$VLLM_TPU_SPEC\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
 
 echo "Waiting for TPU job to complete (polling every 30s; initial XLA compilation may take several minutes)..."
 SSH_FAILURES=0
@@ -332,7 +332,7 @@ echo "[5/5] Uploading results to GCS..."
 # shellcheck disable=SC2086
 gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
     --zone="$ZONE" $PROJECT_FLAG \
-    --command="gcloud storage cp -r ~/fast-mia/results/* $GCS_BUCKET/ || gsutil -m cp -r ~/fast-mia/results/* $GCS_BUCKET/"
+    --command="cd ~/fast-mia && new_entries=\$(comm -13 results_before.txt <(find results -mindepth 1 -maxdepth 1 -exec basename {} \; | sort)) && if [ -z \"\$new_entries\" ]; then echo 'ERROR: No new result directory found under ~/fast-mia/results' >&2; exit 1; fi && while IFS= read -r entry; do echo \"Uploading results/\$entry...\"; gcloud storage cp -r \"results/\$entry\" \"$GCS_BUCKET/\" || gsutil -m cp -r \"results/\$entry\" \"$GCS_BUCKET/\"; done <<< \"\$new_entries\""
 
 echo ""
 echo "============================================"
