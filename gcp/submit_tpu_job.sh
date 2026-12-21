@@ -38,6 +38,8 @@ VLLM_TPU_SPEC="vllm-tpu==0.35.0"
 SPOT=false
 EXTRA_ARGS=""
 DELETE_AFTER=false
+MAX_SSH_POLL_FAILURES="${TPU_MAX_SSH_POLL_FAILURES:-5}"
+MAX_POLL_SECONDS="${TPU_MAX_POLL_SECONDS:-14400}"
 
 # ── Parse arguments ───────────────────────────────────────
 while [[ $# -gt 0 ]]; do
@@ -67,6 +69,10 @@ if [[ -z "$CONFIG" ]]; then
 fi
 if [[ -z "$GCS_BUCKET" ]]; then
     echo "ERROR: --bucket is required (e.g. gs://my-bucket/fast-mia-results)" >&2
+    exit 1
+fi
+if [[ "$SPOT" == "true" && "$DELETE_AFTER" != "true" ]]; then
+    echo "ERROR: --spot requires --delete-after because Spot TPU VMs do not support stop." >&2
     exit 1
 fi
 
@@ -131,19 +137,64 @@ if [[ "$REUSE_TPU" == "true" ]]; then
 fi
 echo "============================================"
 
+# ── Cleanup trap ──────────────────────────────────────────
+TMPTAR=""
+TPU_NEEDS_CLEANUP=false
+
+cleanup_on_exit() {
+    local exit_code=$?
+    if [[ -n "$TMPTAR" ]]; then
+        rm -f "$TMPTAR"
+    fi
+    if [[ "$TPU_NEEDS_CLEANUP" == "true" ]]; then
+        TPU_NEEDS_CLEANUP=false
+        echo ""
+        if [[ "$DELETE_AFTER" == "true" ]]; then
+            echo "Deleting TPU VM $TPU_NAME..."
+            # shellcheck disable=SC2086
+            if gcloud compute tpus tpu-vm delete "$TPU_NAME" \
+                --zone="$ZONE" $PROJECT_FLAG \
+                --quiet; then
+                echo "TPU VM deleted."
+            else
+                echo "WARNING: Failed to delete TPU VM $TPU_NAME. Delete it manually to avoid charges:" >&2
+                echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet" >&2
+            fi
+        else
+            echo "Stopping TPU VM $TPU_NAME..."
+            # shellcheck disable=SC2086
+            if gcloud compute tpus tpu-vm stop "$TPU_NAME" \
+                --zone="$ZONE" $PROJECT_FLAG; then
+                echo "TPU VM stopped. To reuse it, pass: --tpu-name $TPU_NAME --zone $ZONE"
+                echo "To delete it:"
+                echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet"
+            else
+                echo "WARNING: Could not stop TPU VM $TPU_NAME (Spot TPU VMs do not support stop and remain running until deleted)." >&2
+                echo "Delete it manually to avoid charges:" >&2
+                echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet" >&2
+            fi
+        fi
+    fi
+    return "$exit_code"
+}
+trap cleanup_on_exit EXIT
+
 # ── Step 1: Create or start TPU VM ───────────────────────
 echo ""
 if [[ "$REUSE_TPU" == "true" ]]; then
     if [[ "$EXISTING_STATE" == "STOPPED" ]]; then
         echo "[1/5] Starting existing TPU VM..."
+        TPU_NEEDS_CLEANUP=true
         # shellcheck disable=SC2086
         gcloud compute tpus tpu-vm start "$TPU_NAME" \
             --zone="$ZONE" $PROJECT_FLAG
     else
         echo "[1/5] TPU VM already READY."
+        TPU_NEEDS_CLEANUP=true
     fi
 else
     echo "[1/5] Creating Cloud TPU VM..."
+    TPU_NEEDS_CLEANUP=true
     # shellcheck disable=SC2086
     gcloud compute tpus tpu-vm create "$TPU_NAME" \
         $PROJECT_FLAG \
@@ -175,7 +226,6 @@ echo "TPU VM is ready."
 echo ""
 echo "[2/5] Transferring project files..."
 TMPTAR=$(mktemp /tmp/fast-mia-tpu-XXXXXX.tar.gz)
-trap 'rm -f "$TMPTAR"' EXIT
 
 tar -czf "$TMPTAR" \
     -C "$PROJECT_ROOT" \
@@ -234,11 +284,28 @@ gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
     --command="cd ~/fast-mia && rm -f job.done job.failed && export PATH=\$HOME/.local/bin:\$PATH && export PJRT_DEVICE=TPU && export XLA_CACHE_DIR=\$HOME/.cache/xla_compile_cache && export VLLM_XLA_CACHE_PATH=\$XLA_CACHE_DIR && export JAX_COMPILATION_CACHE_DIR=\$XLA_CACHE_DIR && export XLA_PERSISTENT_CACHE_PATH=\$XLA_CACHE_DIR && nohup bash -c 'uv run --with \"$VLLM_TPU_SPEC\" python main.py --config $CONFIG $EXTRA_ARGS > job.log 2>&1 && touch job.done || touch job.failed' > /dev/null 2>&1 & disown"
 
 echo "Waiting for TPU job to complete (polling every 30s; initial XLA compilation may take several minutes)..."
+SSH_FAILURES=0
+POLL_START=$(date +%s)
 while true; do
+    ELAPSED=$(( $(date +%s) - POLL_START ))
+    if (( ELAPSED >= MAX_POLL_SECONDS )); then
+        echo "ERROR: TPU job polling timed out after ${MAX_POLL_SECONDS}s." >&2
+        exit 1
+    fi
     # shellcheck disable=SC2086
-    STATUS=$(gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
+    if STATUS=$(gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
         --zone="$ZONE" $PROJECT_FLAG \
-        --command="if [ -f ~/fast-mia/job.done ]; then echo done; elif [ -f ~/fast-mia/job.failed ]; then echo failed; else echo running; fi" 2>/dev/null || echo "running")
+        --command="if [ -f ~/fast-mia/job.done ]; then echo done; elif [ -f ~/fast-mia/job.failed ]; then echo failed; else echo running; fi" 2>/dev/null); then
+        SSH_FAILURES=0
+    else
+        SSH_FAILURES=$(( SSH_FAILURES + 1 ))
+        echo "WARNING: SSH status check failed (${SSH_FAILURES}/${MAX_SSH_POLL_FAILURES})." >&2
+        if (( SSH_FAILURES >= MAX_SSH_POLL_FAILURES )); then
+            echo "ERROR: Too many consecutive SSH failures; TPU VM may have been preempted or deleted." >&2
+            exit 1
+        fi
+        STATUS="running"
+    fi
     if [[ "$STATUS" == "done" ]]; then
         echo "Job completed successfully."
         break
@@ -247,7 +314,7 @@ while true; do
         # shellcheck disable=SC2086
         gcloud compute tpus tpu-vm ssh "$TPU_NAME" \
             --zone="$ZONE" $PROJECT_FLAG \
-            --command="tail -80 ~/fast-mia/job.log" 2>/dev/null
+            --command="tail -80 ~/fast-mia/job.log" 2>/dev/null || true
         exit 1
     fi
     sleep 30
@@ -272,30 +339,6 @@ echo "============================================"
 echo " Results uploaded to: $GCS_BUCKET"
 echo "============================================"
 
-# ── Cleanup ──────────────────────────────────────────────
-if [[ "$DELETE_AFTER" == "true" ]]; then
-    echo ""
-    echo "Deleting TPU VM $TPU_NAME..."
-    # shellcheck disable=SC2086
-    gcloud compute tpus tpu-vm delete "$TPU_NAME" \
-        --zone="$ZONE" $PROJECT_FLAG \
-        --quiet
-    echo "TPU VM deleted."
-else
-    echo ""
-    echo "Stopping TPU VM $TPU_NAME..."
-    # shellcheck disable=SC2086
-    if gcloud compute tpus tpu-vm stop "$TPU_NAME" \
-        --zone="$ZONE" $PROJECT_FLAG; then
-        echo "TPU VM stopped. To reuse it, pass: --tpu-name $TPU_NAME --zone $ZONE"
-        echo "To delete it:"
-        echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet"
-    else
-        echo "WARNING: Could not stop TPU VM $TPU_NAME (Spot TPU VMs do not support stop and remain running until deleted)." >&2
-        echo "Delete it manually to avoid charges:" >&2
-        echo "  gcloud compute tpus tpu-vm delete $TPU_NAME --zone=$ZONE $PROJECT_FLAG --quiet" >&2
-    fi
-fi
-
+# TPU VM stop/delete runs automatically via cleanup_on_exit trap.
 echo ""
 echo "Done!"

@@ -48,6 +48,13 @@ class TestCloudTpuAssets:
                 "--bucket",
                 "gs://dummy-bucket/results",
             ],
+            [
+                "--config",
+                "config/tpu-sample.yaml",
+                "--bucket",
+                "gs://dummy-bucket/results",
+                "--spot",
+            ],
         ],
     )
     def test_submit_tpu_job_preflight_errors_without_gcloud(
@@ -62,3 +69,49 @@ class TestCloudTpuAssets:
         )
         assert res.returncode != 0
         assert "ERROR:" in res.stderr
+
+    def test_submit_tpu_job_deletes_vm_on_job_failure_and_pins_spec(
+        self, tmp_path: Path
+    ) -> None:
+        import os
+
+        log_file = tmp_path / "gcloud.log"
+        fake_gcloud = tmp_path / "gcloud"
+        fake_gcloud.write_text(
+            "#!/bin/bash\n"
+            f'printf "%s\\n" "$*" >> "{log_file}"\n'
+            'if [[ "$*" == *"tpu-vm describe"* ]]; then\n'
+            '  echo "READY"\n'
+            'elif [[ "$*" == *"job.done"* && "$*" == *"if [ -f"* ]]; then\n'
+            '  echo "failed"\n'
+            "fi\n"
+            "exit 0\n"
+        )
+        fake_gcloud.chmod(0o755)
+        fake_tar = tmp_path / "tar"
+        fake_tar.write_text('#!/bin/bash\n: > "$2"\nexit 0\n')
+        fake_tar.chmod(0o755)
+
+        res = subprocess.run(
+            [
+                "bash",
+                str(REPO_ROOT / "gcp" / "submit_tpu_job.sh"),
+                "--config",
+                "config/tpu-sample.yaml",
+                "--bucket",
+                "gs://dummy-bucket/results",
+                "--tpu-name",
+                "test-tpu",
+                "--spot",
+                "--delete-after",
+            ],
+            cwd=REPO_ROOT,
+            env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode != 0
+        calls = log_file.read_text()
+        assert "vllm-tpu==0.35.0" in calls
+        assert "tpu-vm delete test-tpu" in calls
