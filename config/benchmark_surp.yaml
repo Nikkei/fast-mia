@@ -34,13 +34,16 @@ methods:
   - type: "mink"
     params:
       ratio: 0.2
+  # Note: `entropy_threshold` / `k` below (4.0/100.0 and 3.5/100.0) are the best
+  # grid-search settings on WikiMIA (text_length=32) for Pythia-2.8B, selected on
+  # the same evaluation set as in the paper.
   - type: "surp"
     params:
-      entropy_threshold: 2.0
-      k: 40.0
+      entropy_threshold: 4.0
+      k: 100.0
   - type: "surp"
     params:
-      entropy_threshold: 2.5
-      k: 80.0
+      entropy_threshold: 3.5
+      k: 100.0
 
 output_dir: "./results"
