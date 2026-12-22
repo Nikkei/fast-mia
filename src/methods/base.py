@@ -12,18 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import gc
 import hashlib
 import logging
 from abc import ABC, abstractmethod
 from collections import OrderedDict
 from typing import Any
 
-import torch
 from vllm import LLM, SamplingParams
 from vllm.distributed.parallel_state import destroy_model_parallel
 from vllm.lora.request import LoRARequest
 from vllm.outputs import RequestOutput
+
+from ..accelerator import synchronize_and_empty_cache
 
 
 class BaseMethod(ABC):
@@ -273,16 +273,32 @@ class BaseMethod(ABC):
 
     @staticmethod
     def cleanup_model(model: LLM) -> None:
-        """Release GPU memory used by a vLLM model
+        """Release accelerator memory used by a vLLM model
 
         Args:
             model: LLM model to clean up
         """
-        destroy_model_parallel()
+        try:
+            destroy_model_parallel()
+        except Exception as exc:
+            logging.warning(
+                "destroy_model_parallel() failed during model cleanup "
+                "(subsequent model loads may fail with OOM): %s",
+                exc,
+            )
         del model
-        gc.collect()
-        torch.cuda.empty_cache()
-        logging.info("Released GPU memory for model.")
+        backend, device_cache_cleared = synchronize_and_empty_cache()
+        if device_cache_cleared:
+            logging.info(f"Released {backend.upper()} memory for model.")
+        elif backend == "tpu":
+            logging.info(
+                "Ran Python garbage collection for model cleanup "
+                "(no torch_xla TPU cache hook active)."
+            )
+        else:
+            logging.info(
+                f"Ran Python garbage collection for model cleanup (backend={backend.upper()})."
+            )
 
     def run(
         self,

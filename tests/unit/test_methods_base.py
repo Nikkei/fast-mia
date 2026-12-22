@@ -153,8 +153,47 @@ class TestModelCacheBehavior:
 
 
 class TestCleanupModel:
-    def test_deletes_model_and_frees_memory(self):
+    def test_deletes_model_and_frees_memory(self, caplog):
         # torch and vllm are mocked in conftest; assert the teardown runs cleanly.
-        with mock.patch("src.methods.base.destroy_model_parallel") as destroy:
+        with (
+            caplog.at_level("INFO"),
+            mock.patch("src.methods.base.destroy_model_parallel") as destroy,
+            mock.patch(
+                "src.methods.base.synchronize_and_empty_cache",
+                return_value=("tpu", True),
+            ) as sync_cache,
+        ):
             LossMethod.cleanup_model(mock.MagicMock())
         destroy.assert_called_once()
+        sync_cache.assert_called_once()
+        assert "Released TPU memory for model." in caplog.text
+
+    def test_cleanup_model_logs_gc_only_on_tpu_without_torch_xla(self, caplog):
+        with (
+            caplog.at_level("INFO"),
+            mock.patch("src.methods.base.destroy_model_parallel"),
+            mock.patch(
+                "src.methods.base.synchronize_and_empty_cache",
+                return_value=("tpu", False),
+            ),
+        ):
+            LossMethod.cleanup_model(mock.MagicMock())
+        assert "no torch_xla TPU cache hook active" in caplog.text
+        assert "Released TPU memory" not in caplog.text
+
+    def test_cleanup_model_tolerates_destroy_parallel_exception(self, caplog):
+        with (
+            caplog.at_level("WARNING"),
+            mock.patch(
+                "src.methods.base.destroy_model_parallel",
+                side_effect=RuntimeError("no parallel group"),
+            ),
+            mock.patch(
+                "src.methods.base.synchronize_and_empty_cache",
+                return_value=("cpu", False),
+            ) as sync_cache,
+        ):
+            LossMethod.cleanup_model(mock.MagicMock())
+        sync_cache.assert_called_once()
+        assert "destroy_model_parallel() failed during model cleanup" in caplog.text
+        assert "no parallel group" in caplog.text
