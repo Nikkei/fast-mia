@@ -174,6 +174,8 @@ This workflow:
 - **Use `bfloat16`**: Set `dtype: "bfloat16"` in the `model` block (native TPU MXU format; BitsAndBytes GPU quantization is not supported on TPU).
 - **Match `tensor_parallel_size` to chip count**: For `v6e-4` or `v5litepod-4`, set `tensor_parallel_size: 4` in your YAML `model` block; for `v6e-8` / `v5litepod-8`, set `tensor_parallel_size: 8`.
 - **Minimize XLA recompilation**: Keep `max_model_len` bounded (e.g., `512` or `1024`) and reuse TPU VMs (`--tpu-name`) so `VLLM_XLA_CACHE_PATH` / `JAX_COMPILATION_CACHE_DIR` (used by `vllm-tpu`) and `XLA_PERSISTENT_CACHE_PATH` (used by `torch_xla`) (`~/.cache/xla_compile_cache`) avoid recompiling XLA graphs across runs. Under `torch_xla`, `NeighbourMethod` runs on XLA with automatic tail padding (`pad_to_batch_size: true`), whereas under the default JAX-based `vllm-tpu` runtime without `torch_xla`, the auxiliary masked LM runs batched on host CPU while vLLM scores neighbours on TPU.
+- **16GB HBM (`v5litepod-1`) memory tip**: When requesting top-K `prompt_logprobs` (e.g., `20`), set `max_num_seqs: 32` and `gpu_memory_utilization: 0.7` in the `model` block to avoid logits-buffer OOMs.
+- **Known `vllm-tpu==0.35.0` limitation (`GPTNeoXForCausalLM`)**: Models using the `transformers` GPT-NeoX fallback (such as `EleutherAI/pythia-2.8b`) currently fail during warmup in `vllm-tpu` (`torchax`) with `OperatorNotFound: Operator with name aten::promote_types has no lowering` inside `LayerNorm._compute_dtype`. RMSNorm-based families (e.g., Qwen2.5, Llama) are not affected.
 
 ## Retrieving Results
 
