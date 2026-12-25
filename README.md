@@ -124,33 +124,33 @@ Please visit our [How to Use](https://nikkei.github.io/fast-mia/how-to-use/) to 
 
 ## Performance Comparison
 
-Below is a unified benchmark of all Fast-MIA methods on `EleutherAI/pythia-2.8b` (`swj0419/WikiMIA`, `text_length=32`, `--seed 42`) running on a single NVIDIA L4 (24GB). Methods that share `prompt_logprobs` outputs reuse the cached vLLM pass from `loss`.
+Below is a single-pass unified benchmark of all Fast-MIA methods on `EleutherAI/pythia-2.8b` (`swj0419/WikiMIA`, `text_length=32`, `--seed 42`) running on a single NVIDIA L4 (24GB). Methods that share `prompt_logprobs` outputs reuse the cached vLLM pass from `loss`.
 
-| Type | Method | AUROC | FPR@95 | TPR@5 | Time |
-|:-----|:-------|------:|-------:|------:|-----:|
-| Baseline | LOSS (`loss`) | 0.6137 | 0.8972 | 0.1473 | 8.9s |
-| | PPL/zlib (`zlib`) | 0.6215 | 0.8895 | 0.1576 | 0.04s (cached) |
-| | Ref (`ref`, `pythia-70m`) | 0.6102 | 0.8406 | 0.0594 | 117.5s |
-| Token distribution | Min-K% Prob (K=0.1) | 0.5958 | 0.9229 | 0.1395 | 0.03s (cached) |
-| | Min-K% Prob (K=0.2) | 0.6167 | 0.9126 | 0.1654 | 0.03s (cached) |
-| | Min-K% Prob (K=0.3) | 0.6170 | 0.8972 | 0.1654 | 0.03s (cached) |
-| | Min-K% Prob (K=0.5) | 0.6165 | 0.9075 | 0.1525 | 0.02s (cached) |
-| | Min-K% Prob (K=0.8) | 0.6136 | 0.9023 | 0.1447 | 0.02s (cached) |
-| | Min-K% Prob (K=1.0) | 0.6137 | 0.8972 | 0.1473 | 0.02s (cached) |
-| | Min-K%++ (`minkpp`, ratio=0.2) | 0.6555 | 0.8612 | 0.1705 | 0.92s (cached) |
-| | DC-PDD (`dcpdd`) | 0.5929 | 0.9126 | 0.0956 | 25m48s (builds C4 cache) |
-| | AECA (`aeca`) | 0.6107 | 0.9306 | 0.1680 | 0.07s (cached) |
-| | CAMIA (`camia`) | 0.5825 | 0.8997 | 0.0646 | 0.94s (cached) |
-| | SURP (`surp`, eps=4.0, k=100)* | 0.6276 | 0.9126 | 0.1576 | ~0.7s (cached)* |
-| Text alternation | Lowercase (`lower`) | 0.6098 | 0.9152 | 0.1111 | 8.6s |
-| | Neighbour (`neighbour`) | 0.5098 | 0.9537 | 0.0646 | 18m55s |
-| | PAC (`pac`) | 0.6568 | 0.8843 | 0.1628 | 34.2s |
-| | ReCaLL (`recall`) | 0.6897 | 0.8715 | 0.1783 | 24.9s |
-| | Con-ReCall (`conrecall`) | 0.7806 | 0.6838 | 0.2558 | 49.3s |
-| Black-box | SaMIA (`samia`) | 0.5675 | 0.9512 | 0.1059 | 40m41s |
-| Model-free | Blind MIA (`blind`, `tfidf`)** | 0.9891 | 0.0514 | 0.9432 | 1.8s |
+| Type | Method | AUROC | FPR@95 | TPR@5 | TPR@1 | Time |
+|:-----|:-------|------:|-------:|------:|------:|-----:|
+| Baseline | LOSS (`loss`) | 0.6135 | 0.8972 | 0.1473 | 0.0646 | 9.0s |
+| | PPL/zlib (`zlib`) | 0.6214 | 0.8895 | 0.1602 | 0.0413 | 0.04s (cached) |
+| | Ref (`ref`, `pythia-70m`) | 0.6102 | 0.8406 | 0.0594 | 0.0155 | 1m57s |
+| Token distribution | Min-K% Prob (K=0.1) | 0.5954 | 0.9203 | 0.1370 | 0.0413 | 0.03s (cached) |
+| | Min-K% Prob (K=0.2) | 0.6163 | 0.9152 | 0.1654 | 0.0465 | 0.02s (cached) |
+| | Min-K% Prob (K=0.3) | 0.6168 | 0.8972 | 0.1654 | 0.0465 | 0.02s (cached) |
+| | Min-K% Prob (K=0.5) | 0.6162 | 0.9075 | 0.1525 | 0.0568 | 0.02s (cached) |
+| | Min-K% Prob (K=0.8) | 0.6135 | 0.9023 | 0.1447 | 0.0594 | 0.02s (cached) |
+| | Min-K% Prob (K=1.0) | 0.6135 | 0.8972 | 0.1473 | 0.0646 | 0.02s (cached) |
+| | Min-K%++ (`minkpp`, ratio=0.2) | 0.6557 | 0.8586 | 0.1757 | 0.0646 | 0.94s (cached) |
+| | DC-PDD (`dcpdd`) | 0.5928 | 0.9126 | 0.0930 | 0.0310 | 26m02s (builds C4 cache) |
+| | AECA (`aeca`) | 0.6104 | 0.9306 | 0.1628 | 0.0801 | 0.07s (cached) |
+| | CAMIA (`camia`) | 0.5831 | 0.8946 | 0.0672 | 0.0129 | 0.85s (cached) |
+| | SURP (`surp`, eps=4.0, k=100)* | 0.6263 | 0.9152 | 0.1550 | 0.0233 | 0.71s (cached) |
+| Text alternation | Lowercase (`lower`) | 0.6096 | 0.9126 | 0.1059 | 0.0129 | 8.7s |
+| | Neighbour (`neighbour`) | 0.5111 | 0.9537 | 0.0543 | 0.0181 | 14m38s |
+| | PAC (`pac`) | 0.6569 | 0.8869 | 0.1628 | 0.1034 | 34.9s |
+| | ReCaLL (`recall`) | 0.6879 | 0.8663 | 0.1809 | 0.0258 | 25.1s |
+| | Con-ReCall (`conrecall`) | 0.7794 | 0.6761 | 0.2532 | 0.0388 | 50.6s |
+| Black-box | SaMIA (`samia`) | 0.5655 | 0.9537 | 0.1085 | 0.0465 | 41m47s |
+| Model-free | Blind MIA (`blind`, `tfidf`)** | 0.9891 | 0.0514 | 0.9432 | 0.7933 | 1.8s |
 
-\* `surp` hyperparameters (`entropy_threshold=4.0, k=100.0`) were selected via grid search on the evaluation set following the SURP paper (metrics measured separately under the same model, dataset, and seed with the rank-constrained tail entropy lower bound; cached post-processing time is approximate).
+\* `surp` hyperparameters (`entropy_threshold=4.0, k=100.0`) were selected via grid search on the evaluation set following the SURP paper.
 
 \*\* `blind` (`tfidf`) is a supervised dataset-shift diagnostic trained on ground-truth labels with zero LLM forward passes (not an attack on the model); its high AUROC reflects temporal/surface separability of WikiMIA rather than model memorization.
 
