@@ -124,7 +124,48 @@ Please visit our [How to Use](https://nikkei.github.io/fast-mia/how-to-use/) to 
 
 ## Performance Comparison
 
-Below is a performance comparison of Fast-MIA (left) and Transformers-based implementations (right) in terms of AUC, inference time, FPR@95, and TPR@5 for running membership inference evaluation. Performance metrics such as AUC remain almost the same, while inference time is approximately 5 times faster.
+Below is a unified benchmark of all Fast-MIA methods on `EleutherAI/pythia-2.8b` (`swj0419/WikiMIA`, `text_length=32`, `--seed 42`) running on a single NVIDIA L4 (24GB). Methods that share `prompt_logprobs` outputs reuse the cached vLLM pass from `loss`.
+
+| Type | Method | AUROC | FPR@95 | TPR@5 | Time |
+|:-----|:-------|------:|-------:|------:|-----:|
+| Baseline | LOSS (`loss`) | 0.6137 | 0.8972 | 0.1473 | 8.9s |
+| | PPL/zlib (`zlib`) | 0.6215 | 0.8895 | 0.1576 | 0.04s (cached) |
+| | Ref (`ref`, `pythia-70m`) | 0.6102 | 0.8406 | 0.0594 | 117.5s |
+| Token distribution | Min-K% Prob (K=0.1) | 0.5958 | 0.9229 | 0.1395 | 0.03s (cached) |
+| | Min-K% Prob (K=0.2) | 0.6167 | 0.9126 | 0.1654 | 0.03s (cached) |
+| | Min-K% Prob (K=0.3) | 0.6170 | 0.8972 | 0.1654 | 0.03s (cached) |
+| | Min-K% Prob (K=0.5) | 0.6165 | 0.9075 | 0.1525 | 0.02s (cached) |
+| | Min-K% Prob (K=0.8) | 0.6136 | 0.9023 | 0.1447 | 0.02s (cached) |
+| | Min-K% Prob (K=1.0) | 0.6137 | 0.8972 | 0.1473 | 0.02s (cached) |
+| | Min-K%++ (`minkpp`, ratio=0.2) | 0.6555 | 0.8612 | 0.1705 | 0.92s (cached) |
+| | DC-PDD (`dcpdd`) | 0.5929 | 0.9126 | 0.0956 | 25m48s (builds C4 cache) |
+| | AECA (`aeca`) | 0.6107 | 0.9306 | 0.1680 | 0.07s (cached) |
+| | CAMIA (`camia`) | 0.5825 | 0.8997 | 0.0646 | 0.94s (cached) |
+| | SURP (`surp`, eps=4.0, k=100)* | 0.6276 | 0.9126 | 0.1576 | ~0.7s (cached)* |
+| Text alternation | Lowercase (`lower`) | 0.6098 | 0.9152 | 0.1111 | 8.6s |
+| | Neighbour (`neighbour`) | 0.5098 | 0.9537 | 0.0646 | 18m55s |
+| | PAC (`pac`) | 0.6568 | 0.8843 | 0.1628 | 34.2s |
+| | ReCaLL (`recall`) | 0.6897 | 0.8715 | 0.1783 | 24.9s |
+| | Con-ReCall (`conrecall`) | 0.7806 | 0.6838 | 0.2558 | 49.3s |
+| Black-box | SaMIA (`samia`) | 0.5675 | 0.9512 | 0.1059 | 40m41s |
+| Model-free | Blind MIA (`blind`, `tfidf`)** | 0.9891 | 0.0514 | 0.9432 | 1.8s |
+
+\* `surp` hyperparameters (`entropy_threshold=4.0, k=100.0`) were selected via grid search on the evaluation set following the SURP paper (metrics measured separately under the same model, dataset, and seed with the rank-constrained tail entropy lower bound; cached post-processing time is approximate).
+
+\*\* `blind` (`tfidf`) is a supervised dataset-shift diagnostic trained on ground-truth labels with zero LLM forward passes (not an attack on the model); its high AUROC reflects temporal/surface separability of WikiMIA rather than model memorization.
+
+### Experimental Setup
+
+- Hardware: NVIDIA L4 (24GB, GCE `g2-standard-16`)
+- Runtime: `vllm==0.29.0` (`VLLM_USE_FLASHINFER_SAMPLER=0`)
+- Model: `EleutherAI/pythia-2.8b` (with `EleutherAI/pythia-70m` as reference model for `ref`)
+- Dataset: `swj0419/WikiMIA` (`text_length: 32`)
+- Configuration: `config/pythia28b-exp.yaml` (`--seed 42`)
+
+<details>
+<summary>Historical Reference: LLaMA 30B (16-bit) on NVIDIA A100 80GB (Fast-MIA vs Transformers)</summary>
+
+Below is the original performance comparison of Fast-MIA (left) and Transformers-based implementations (right) on `huggyllama/llama-30b` (16-bit), `swj0419/WikiMIA` (`text_length=32`), and NVIDIA A100 80GB (`config/llama30b-exp.yaml`).
 
 | Type             | Method                  | AUC        | Inference time (ratio)       | FPR@95       | TPR@5       |
 |------------------|-------------------------|------------|------------------------------|--------------|-------------|
@@ -146,12 +187,7 @@ Below is a performance comparison of Fast-MIA (left) and Transformers-based impl
 |                  | Con-ReCall          | 94.8 / 96.1 | 1m51s / 3m30s (×1.89)        | 15.9 / 12.9  | 66.7 / 73.6 |
 | black-box        | SaMIA               | 66.7 / 64.5 | 2h18m56s / 40h9m53s (×17.3)   | 90.5 / 90.7  | 15.2 / 15.5 |
 
-### Experimental Setup
-
-- Hardware: NVIDIA A100 80GB
-- Model: LLaMA 30B (16-bit)
-- Dataset: WikiMIA (length: 32)
-- Configuration: The Fast-MIA experimental results were obtained using `config/llama30b-exp.yaml`.
+</details>
 
 ## How to Add Methods
 
