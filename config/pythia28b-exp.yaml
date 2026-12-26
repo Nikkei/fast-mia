@@ -29,6 +29,12 @@ methods:
   - type: "zlib"
     name: "zlib"
     params: {}
+  - type: "blind"
+    name: "blind_tfidf"
+    params:
+      features: "tfidf"
+      n_splits: 5
+      seed: 42
 
   # Token distribution
   - type: "mink"
@@ -119,19 +125,15 @@ methods:
       pass_window: false
       gamma: 0.5
 
-  # Black-box & model-free
+  # Black-box
   - type: "samia"
     name: "samia"
     params:
       num_samples: 5
       prefix_ratio: 0.5
       zlib: true
-  - type: "blind"
-    name: "blind_tfidf"
-    params:
-      features: "tfidf"
-      n_splits: 5
-      seed: 42
+
+  # Reference baseline (placed last because RefMethod releases vLLM parallel state)
   - type: "ref"
     name: "ref"
     params:

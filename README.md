@@ -133,6 +133,7 @@ Below is a single-pass unified benchmark of all Fast-MIA methods on `EleutherAI/
 | Baseline | LOSS (`loss`) | 0.6135 | 0.8972 | 0.1473 | 0.0646 | 9.0s |
 | | PPL/zlib (`zlib`) | 0.6214 | 0.8895 | 0.1602 | 0.0413 | 0.04s (cached) |
 | | Ref (`ref`, `pythia-70m`) | 0.6102 | 0.8406 | 0.0594 | 0.0155 | 1m57s |
+| | Blind MIA (`blind`, `tfidf`)** | 0.9891 | 0.0514 | 0.9432 | 0.7933 | 1.8s |
 | Token distribution | Min-K% Prob (K=0.1) | 0.5954 | 0.9203 | 0.1370 | 0.0413 | 0.03s (cached) |
 | | Min-K% Prob (K=0.2) | 0.6163 | 0.9152 | 0.1654 | 0.0465 | 0.02s (cached) |
 | | Min-K% Prob (K=0.3) | 0.6168 | 0.8972 | 0.1654 | 0.0465 | 0.02s (cached) |
@@ -150,7 +151,6 @@ Below is a single-pass unified benchmark of all Fast-MIA methods on `EleutherAI/
 | | ReCaLL (`recall`) | 0.6879 | 0.8663 | 0.1809 | 0.0258 | 25.1s |
 | | Con-ReCall (`conrecall`) | 0.7794 | 0.6761 | 0.2532 | 0.0388 | 50.6s |
 | Black-box | SaMIA (`samia`) | 0.5655 | 0.9537 | 0.1085 | 0.0465 | 41m47s |
-| Model-free | Blind MIA (`blind`, `tfidf`)** | 0.9891 | 0.0514 | 0.9432 | 0.7933 | 1.8s |
 
 \* `surp` hyperparameters (`entropy_threshold=4.0, k=100.0`) were selected via grid search on the evaluation set following the SURP paper.
 
