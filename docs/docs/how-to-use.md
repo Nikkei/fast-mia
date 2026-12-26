@@ -35,6 +35,7 @@ All behavior is driven by a YAML file. Each top-level key toggles a different su
 | `lora` | Optional. Parameters are directly forwarded to `vllm.lora.request.LoRARequest`. Omit when no adapter is needed. |
 | `data` | Required. Specifies the dataset source, file format, column names, etc. |
 | `methods` | Required. Ordered list of evaluation methods. Each entry declares a `type` and method-specific `params`. |
+| `dataset_inference` | Optional. Configures two-sample and group-level statistical hypothesis tests (`enabled: false` by default). |
 | `output_dir` | Optional. Directory where evaluation CSVs are stored (`./results` by default). |
 
 ### Example Configuration
