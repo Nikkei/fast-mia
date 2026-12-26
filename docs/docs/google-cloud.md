@@ -26,7 +26,15 @@ have different versions; the host driver must support the runtime.
 The submission script also includes `vllm-bnb-plugin==0.0.3` in the runtime
 environment so that `config/llama30b-exp-ref.yaml` can use BitsAndBytes for both
 the target and reference model. vLLM 0.29.0 requires this external plugin;
-`bitsandbytes` alone is not sufficient.
+`bitsandbytes` alone is not sufficient. In addition, `gcp/submit_job.sh` sets
+`VLLM_USE_FLASHINFER_SAMPLER=0` by default so vLLM uses its native PyTorch
+sampler instead of JIT-compiling FlashInfer CUDA kernels against the image's
+CUDA 12.9 system toolkit when CUDA 13 runtime packages are installed
+(override locally with `VLLM_USE_FLASHINFER_SAMPLER=1` if needed). Prompt
+logprobs are unaffected, but generation-based methods such as `samia`
+(`temperature=1`, `top_k=50`) may sample different texts—and therefore yield
+slightly different scores—than FlashInfer runs even with the same seed (the
+sampling distribution itself is unchanged).
 
 Before launching a job, `gcp/check_driver.sh` checks the driver on both new and
 reused instances. Older instances using driver 570 must have their driver upgraded
@@ -214,13 +222,17 @@ On the GPU VM, start with the small sample configuration:
 
 ```bash
 bash gcp/check_driver.sh
-uv run --with 'vllm==0.29.0' python main.py --config config/sample.yaml --detailed-report
+VLLM_USE_FLASHINFER_SAMPLER=0 uv run --with 'vllm==0.29.0' python main.py --config config/sample.yaml --detailed-report
 ```
 
 Check that scores are finite and the report and plots are produced. Then run your
 evaluation configuration, including any reference model, LoRA adapters, and
 generation methods you use. These paths require separate GPU validation; existing
 benchmark results have not been recomputed for this upgrade.
+
+### FlashInfer sampler JIT compilation error
+
+When running manually via SSH on a `common-cu129-*` Deep Learning VM image, vLLM's default FlashInfer top-k/top-p sampler may attempt to JIT-compile CUDA C++ kernels via `nvcc` and fail because the VM's `/usr/local/cuda` toolkit (CUDA 12.9) differs from the CUDA 13 runtime headers installed in the Python environment. Prefix manual commands with `VLLM_USE_FLASHINFER_SAMPLER=0` to use vLLM's native PyTorch sampler (`gcp/submit_job.sh` sets this automatically). Prompt logprobs are unaffected, but generation methods that use top-k/top-p sampling (such as `samia` with `temperature=1`, `top_k=50`) preserve the same sampling distribution while potentially producing different sampled texts—and therefore different scores—than FlashInfer runs even with the same seed.
 
 ### GPU quota exceeded
 
