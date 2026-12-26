@@ -124,6 +124,8 @@ Please visit our [How to Use](https://nikkei.github.io/fast-mia/how-to-use/) to 
 
 ## Performance Comparison
 
+Compared with sequential Hugging Face Transformers implementations, Fast-MIA runs **~5× faster across standard white-box methods** (and up to **17.3× faster** on black-box `SaMIA`) while achieving nearly identical AUROC (see the LLaMA 30B comparison below).
+
 Below is a single-pass unified benchmark of all Fast-MIA methods on `EleutherAI/pythia-2.8b` (`swj0419/WikiMIA`, `text_length=32`, `--seed 42`) running on a single NVIDIA L4 (24GB). Methods that share `prompt_logprobs` outputs reuse the cached vLLM pass from `loss`.
 
 | Type | Method | AUROC | FPR@95 | TPR@5 | TPR@1 | Time |
