@@ -4,10 +4,12 @@
 
 ## ✨ Features
 
-- 🚀 **Reduced Execution Time**: Efficiently runs multiple inference methods using vLLM and result caching while preserving evaluation accuracy.
-- 📊 **Cross-Method Evaluation**: Compare and evaluate methods (LOSS, PPL/zlib, Min-K% Prob, etc.) under the same conditions.
-- 🔧 **Flexibility & Extensibility**: Easily change models, datasets, evaluation methods, and parameters using YAML configuration files.
-- 🎯 **Multiple Data Formats**: Supports CSV, JSON, JSONL, Parquet, and Hugging Face Datasets.
+- 🚀 **High-Throughput Shared-Cache Execution**: Evaluates 16 representative MIA methods (21 configurations) via vLLM with a shared LRU prompt-logprob cache (`5×–17×` faster than sequential Hugging Face Transformers runs) and per-method timing/cache diagnostics.
+- 🔍 **Unlabeled Corpus Audit Mode (`label_column: null`)**: Score suspect documents, articles, books, or benchmarks without ground-truth membership labels and export per-sample scores and distribution statistics.
+- 📊 **Dataset Inference & Group Hypothesis Testing**: Aggregate per-chunk MIA scores across documents or domains with Welch's t-test, Mann-Whitney U, permutation tests, Holm-Bonferroni correction, Cohen's `d`, and chunk-scaling power curves (`TPR@1%FPR` & log-scale ROC included).
+- 🧪 **Benchmark Integrity Diagnostic (`blind`)**: Built-in label-only TF-IDF baseline (`0` LLM forward passes) to detect temporal or surface distribution shifts in evaluation splits.
+- ☁️ **Flexible Data & Cloud Scale (GPU & Cloud TPU)**: Native loaders for CSV, JSON, JSONL, Parquet, generic Hugging Face datasets, WikiMIA, and MIMIR (`datasets>=4.0` & `temporal_arxiv` supported), plus one-command job runners for GCE NVIDIA GPUs and Google Cloud TPU VMs (`v5e` / `v6e`).
+- 🤖 **AI-Assisted Extensibility (`/add-mia-method`)**: Built-in coding-agent skill that scaffolds, registers, tests, and documents a new MIA method directly from a paper URL.
 
 ## 🚀 Quick Start
 
@@ -73,13 +75,14 @@ Fast-MIA supports the following MIA methods:
 
 - [How to Use](how-to-use.md) - CLI usage and configuration guide
 - [Adding Methods](adding-methods.md) - Developer guide for adding MIA methods
-- [Running on Google Cloud](google-cloud.md) - Submit GPU jobs to GCE
+- [Running on Google Cloud](google-cloud.md) - Submit GPU and Cloud TPU jobs to Google Cloud
 - [API Reference](api-reference.md) - Detailed API documentation
 
 ## 🔗 Links
 
 - [GitHub Repository](https://github.com/Nikkei/fast-mia)
-- [Issue Tracker](https://github.com/Nikkei/fast-mia/issues)
+- [Pull Requests](https://github.com/Nikkei/fast-mia/pulls)
+- [Releases](https://github.com/Nikkei/fast-mia/releases)
 
 ## 📝 License
 
