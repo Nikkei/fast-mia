@@ -253,21 +253,41 @@ class DataLoader:
             "ta": "temporal_arxiv",
             "tw": "temporal_wiki",
         }
+        temporal_arxiv_subsets = (
+            "2020_08",
+            "2021_01",
+            "2021_06",
+            "2022_01",
+            "2022_06",
+            "2023_01",
+            "2023_06",
+        )
         mimir_ngrams = {
             "702": "ngram_7_0.2",
             "1302": "ngram_13_0.2",
             "1308": "ngram_13_0.8",
             "none": "none",
+            **{subset.replace("_", ""): subset for subset in temporal_arxiv_subsets},
+            **{subset: subset for subset in temporal_arxiv_subsets},
         }
 
         elements = data_path.split("_")
-        if len(elements) != 3:
+        if (
+            len(elements) == 4
+            and len(elements[2]) == 4
+            and len(elements[3]) == 2
+            and elements[2].isdigit()
+            and elements[3].isdigit()
+        ):
+            dataset_name, domain_key = elements[0], elements[1]
+            ngram_key = f"{elements[2]}_{elements[3]}"
+        elif len(elements) == 3:
+            dataset_name, domain_key, ngram_key = elements
+        else:
             raise ValueError(
                 "Mimir dataset path must be in the format 'iamgroot42/mimir_{domain}_{ngram}'. "
                 f"Received '{data_path}'."
             )
-
-        dataset_name, domain_key, ngram_key = elements
 
         if domain_key not in mimir_domains:
             raise ValueError(

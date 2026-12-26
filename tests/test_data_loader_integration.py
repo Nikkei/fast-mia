@@ -187,6 +187,37 @@ class TestDataLoaderIntegration:
             ),
         ]
 
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_mimir_temporal_arxiv_integration(
+        self, mock_hf_hub_download, tmp_path: Path
+    ):
+        """Integration test for Mimir temporal_arxiv monthly subset loading"""
+        member_file = tmp_path / "ta_member.jsonl"
+        nonmember_file = tmp_path / "ta_nonmember.jsonl"
+        member_file.write_text('"Temporal arxiv member."\n', encoding="utf-8")
+        nonmember_file.write_text('"Temporal arxiv nonmember."\n', encoding="utf-8")
+        mock_hf_hub_download.side_effect = [str(member_file), str(nonmember_file)]
+
+        data_loader = DataLoader.load_mimir("iamgroot42/mimir_ta_2021_06", "test_token")
+
+        texts, labels = data_loader.get_data()
+        assert texts == ["Temporal arxiv member.", "Temporal arxiv nonmember."]
+        assert labels == [1, 0]
+        assert mock_hf_hub_download.call_args_list == [
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_1000_512/train/temporal_arxiv_2021_06.jsonl",
+                repo_type="dataset",
+                token="test_token",
+            ),
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename="cache_100_200_1000_512/test/temporal_arxiv_2021_06.jsonl",
+                repo_type="dataset",
+                token="test_token",
+            ),
+        ]
+
     def test_mimir_invalid_path_format(self):
         """Test Mimir dataset with invalid path format"""
         # Test with incorrect number of elements

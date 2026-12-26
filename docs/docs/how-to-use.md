@@ -159,7 +159,7 @@ Any public or gated Hugging Face dataset can be loaded with `format: "huggingfac
 In addition, two benchmark datasets have dedicated loaders:
 
 - The [WikiMIA](https://huggingface.co/datasets/swj0419/WikiMIA) dataset is handled specially. If you set `data_path` to "swj0419/WikiMIA", it will be automatically recognized. For this dataset, the data corresponding to the specified text length (32, 64, 128, or 256) will be automatically loaded (e.g., "WikiMIA_length64").
-- The [MIMIR](https://huggingface.co/datasets/iamgroot42/mimir) dataset is handled specially too. If you set `data_path` to "iamgroot42/mimir_{domain}_{ngram}", it will be automatically recognized. For this dataset, the data corresponding to the specified domain and ngram will be automatically loaded (e.g., "iamgroot42/mimir", "pile_cc", "ngram_7_0.2").
+- The [MIMIR](https://huggingface.co/datasets/iamgroot42/mimir) dataset is handled specially too. If you set `data_path` to "iamgroot42/mimir_{domain}_{ngram}", it will be automatically recognized. For this dataset, the data corresponding to the specified domain and ngram will be automatically loaded (e.g., "iamgroot42/mimir", "pile_cc", "ngram_7_0.2"). For `temporal_arxiv` (`ta`), monthly subsets (`2020_08`, `2021_01`, `2021_06`, `2022_01`, `2022_06`, `2023_01`, `2023_06`) are supported as either `iamgroot42/mimir_ta_2020_08` or `iamgroot42/mimir_ta_202008`.
 
 **Note**: To use gated datasets or MIMIR, create a `.env` file in the project root directory with your Hugging Face token:
 

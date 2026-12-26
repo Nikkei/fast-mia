@@ -327,6 +327,49 @@ class TestDataLoader:
         with pytest.raises(ValueError, match="Expected JSON string at line 1"):
             DataLoader.load_mimir("iamgroot42/mimir_pc_702", "test_token")
 
+    @pytest.mark.parametrize(
+        ("data_path", "expected_subset"),
+        [
+            ("iamgroot42/mimir_ta_2020_08", "2020_08"),
+            ("iamgroot42/mimir_ta_202306", "2023_06"),
+        ],
+    )
+    @mock.patch("src.data_loader.hf_hub_download")
+    def test_load_mimir_temporal_arxiv_subsets(
+        self, mock_hf_hub_download, tmp_path: Path, data_path: str, expected_subset: str
+    ):
+        """Test loading temporal_arxiv monthly subsets in YYYY_MM and YYYYMM forms"""
+        member_file = tmp_path / "ta_train.jsonl"
+        nonmember_file = tmp_path / "ta_test.jsonl"
+        member_file.write_text('"arxiv member"\n', encoding="utf-8")
+        nonmember_file.write_text('"arxiv nonmember"\n', encoding="utf-8")
+        mock_hf_hub_download.side_effect = [str(member_file), str(nonmember_file)]
+
+        loader = DataLoader.load_mimir(data_path, "test_token")
+
+        assert mock_hf_hub_download.call_args_list == [
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename=f"cache_100_200_1000_512/train/temporal_arxiv_{expected_subset}.jsonl",
+                repo_type="dataset",
+                token="test_token",
+            ),
+            mock.call(
+                repo_id="iamgroot42/mimir",
+                filename=f"cache_100_200_1000_512/test/temporal_arxiv_{expected_subset}.jsonl",
+                repo_type="dataset",
+                token="test_token",
+            ),
+        ]
+        texts, labels = loader.get_data()
+        assert texts == ["arxiv member", "arxiv nonmember"]
+        assert labels == [1, 0]
+
+    def test_load_mimir_invalid_temporal_month_raises(self):
+        """Test unsupported temporal_arxiv month raises Invalid Mimir ngram code"""
+        with pytest.raises(ValueError, match="Invalid Mimir ngram code"):
+            DataLoader.load_mimir("iamgroot42/mimir_ta_2024_01", "test_token")
+
     def test_parquet_format(self):
         """Test loading data from Parquet file"""
         # Create a pandas DataFrame
