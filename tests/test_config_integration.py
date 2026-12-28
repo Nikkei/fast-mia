@@ -1,7 +1,9 @@
+import logging
 import tempfile
 from pathlib import Path
 
 from src.config import Config
+from src.methods.factory import MethodFactory
 
 
 class TestConfigIntegration:
@@ -123,3 +125,15 @@ output_dir: "./results/wikimia_test"
             assert config.lora["name"] == "adapter"
             assert config.lora["id"] == 1
             assert config.lora["path"] == "./lora_path"
+
+    def test_pythia28b_exp_config_loads_and_instantiates_all_methods(self, caplog):
+        """Verify config/pythia28b-exp.yaml validates cleanly with all 21 methods."""
+        cfg_path = Path(__file__).resolve().parent.parent / "config" / "pythia28b-exp.yaml"
+        with caplog.at_level(logging.WARNING):
+            config = Config(cfg_path)
+            config.validate()
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+        methods = MethodFactory.create_methods(config.methods)
+        assert len(methods) == 21
+        assert len({m.method_name for m in methods}) == 21
+        assert methods[-1].method_name == "ref"
