@@ -7,7 +7,7 @@
 - 🚀 **High-Throughput Shared-Cache Execution**: Evaluates 16 representative MIA methods (21 configurations) via vLLM with a shared LRU prompt-logprob cache (~5× faster for most methods and up to ~17× faster for SaMIA vs. sequential Hugging Face Transformers runs) and per-method timing/cache diagnostics.
 - 🔍 **Unlabeled Corpus Audit Mode (`label_column: null`)**: Score suspect documents, articles, books, or benchmarks without ground-truth membership labels and export per-sample scores and distribution statistics.
 - 📊 **Dataset Inference & Group Hypothesis Testing**: Aggregate per-chunk MIA scores across documents or domains with Welch's t-test, Mann-Whitney U, permutation tests, Holm-Bonferroni correction, Cohen's `d`, and chunk-scaling power curves (`TPR@1%FPR` & log-scale ROC included).
-- 🧪 **Benchmark Integrity Diagnostic (`blind`)**: Built-in label-only TF-IDF baseline (`0` LLM forward passes) to detect temporal or surface distribution shifts in evaluation splits.
+- 🧪 **Benchmark Integrity Diagnostic (`blind`)**: Built-in model-free TF-IDF baseline (no LLM forward passes) to detect temporal or surface distribution shifts in evaluation splits.
 - ☁️ **Flexible Data & Cloud Scale (GPU & Cloud TPU)**: Native loaders for CSV, JSON, JSONL, Parquet, generic Hugging Face datasets, WikiMIA, and MIMIR (`datasets>=4.0` & `temporal_arxiv` supported), plus one-command job runners for GCE NVIDIA GPUs and Google Cloud TPU VMs (`v5e` / `v6e`).
 - 🤖 **AI-Assisted Extensibility (`/add-mia-method`)**: Built-in coding-agent skill that scaffolds, registers, tests, and documents a new MIA method directly from a paper URL.
 
